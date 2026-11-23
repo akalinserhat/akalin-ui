@@ -7,6 +7,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Clock, Square, Timer, Cpu, Sparkles, Bot } from 'lucide-react';
+import './AiResponseTimer.css';
 
 export interface AiResponseTimerProps {
     /** Başlangıçtan itibaren geçen işlem süresi (saniye) */
