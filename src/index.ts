@@ -196,7 +196,7 @@ export { default as AlertDialog, type AlertDialogProps } from './components/dial
 export { default as FileUploadProgressBar, type FileUploadProgressBarProps } from './components/progress/FileUploadProgressBar';
 export { default as StorageQuotaBar, type StorageQuotaBarProps } from './components/progress/StorageQuotaBar';
 export { default as AiTypingIndicator, type AiTypingIndicatorProps } from './components/progress/AiTypingIndicator';
-export { default as AiResponseTimer, type AiResponseTimerProps } from './components/progress/AiResponseTimer';
+export { default as AiResponseTimer, type AiResponseTimerProps, type AiResponseStageStep } from './components/progress/AiResponseTimer';
 export { default as AiThinkingDetails, type AiThinkingDetailsProps } from './components/progress/AiThinkingDetails';
 export { default as SyncProgressModal, type SyncProgressModalProps, type SyncReport, type SyncProgressData } from './components/progress/SyncProgressModal';
 export { default as PageLoader, type PageLoaderProps } from './components/progress/PageLoader';
