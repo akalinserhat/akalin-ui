@@ -199,8 +199,8 @@ const YZModelSecici: React.FC<YZModelSeciciProps> = ({
         // 1. Canlı API'den güncel modeller çekildiyse öncelik ver
         if (dynamicModels.length > 0) {
             dynamicModels.forEach(addOption);
-        } else if (options && options.length > 0) {
-            // Dışarıdan options verilmişse
+        } else if (options !== undefined) {
+            // Dışarıdan options verilmişse (boş dizi [] olsa dahi varsayılan kataloglara düşme)
             options.forEach(addOption);
         } else {
             // Sağlayıcı türünün varsayılan katalogları
