@@ -1,21 +1,23 @@
 /**
  * @file PosTipiSecici.tsx
- * @description 
- * Webakus UI Core - POS Tipi Seçici Bileşeni (PosTipiSecici)
- * 
+ * @description
+ * Webakus UI Core - POS Kanal Tipi Seçici Bileşeni (PosTipiSecici)
+ *
  * Başlıca Görevleri:
- * - POS cihazları için POS tiplerini (Fiziksel POS, Sanal POS, Tedarikçi POS, Ortak POS) listeler.
- * - BaseDropdownSecici altyapısını kullanarak seçim sağlar.
+ * - POS cihazları için kanal tiplerini (Fiziksel POS, Sanal POS, YN ÖKC, Ortak POS / Ödeme Kuruluşu) listeler.
+ * - Backend Metadata Enum verisini (`options` prop) destekler; verilmezse i18n varsayılanlarıyla çalışır.
+ * - BaseDropdownSecici altyapısını kullanarak seçim ve otomatik odak ilerletme sağlar.
  */
 
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BaseDropdownSecici } from '@akalin/ui';
+import { BaseDropdownSecici, type DropdownOption } from '@akalin/ui';
 
 export interface PosTipiSeciciProps {
     id?: string;
     value?: number | string | null;
     onChange?: (id: any, rawValue?: any) => void;
+    options?: DropdownOption[];
     disabled?: boolean;
     clearable?: boolean;
     style?: React.CSSProperties;
@@ -28,6 +30,7 @@ export const PosTipiSecici: React.FC<PosTipiSeciciProps> = ({
     id = 'pos-tipi-secici',
     value,
     onChange,
+    options: externalOptions,
     disabled = false,
     clearable = false,
     style,
@@ -36,18 +39,23 @@ export const PosTipiSecici: React.FC<PosTipiSeciciProps> = ({
     error
 }) => {
     const { t } = useTranslation();
-    const defaultPlaceholder = placeholder || t('PosTipiSecici_seciniz', { defaultValue: 'POS Tipi Seçiniz...' });
+    const defaultPlaceholder = placeholder || t('PosTipiSecici_seciniz', { defaultValue: 'POS Kanal Tipi Seçiniz...' });
 
-    const options = useMemo(() => [
-        { id: '1', label: t('PosTipi_Fiziksel', { defaultValue: 'Fiziksel POS' }), rawValue: 1 },
-        { id: '2', label: t('PosTipi_Sanal', { defaultValue: 'Sanal POS' }), rawValue: 2 },
-        { id: '4', label: t('PosTipi_Tedarikci', { defaultValue: 'Tedarikçi POS' }), rawValue: 4 },
-        { id: '5', label: t('PosTipi_Ortak', { defaultValue: 'Ortak POS (PayTR, Param vb.)' }), rawValue: 5 }
-    ], [t]);
+    const options = useMemo<DropdownOption[]>(() => {
+        if (externalOptions && externalOptions.length > 0) {
+            return externalOptions;
+        }
+        return [
+            { id: '1', label: t('PosTipi_Fiziksel', { defaultValue: 'Fiziksel POS' }), rawValue: 1 },
+            { id: '2', label: t('PosTipi_Sanal', { defaultValue: 'Sanal POS' }), rawValue: 2 },
+            { id: '3', label: t('PosTipi_YnOkc', { defaultValue: 'YN ÖKC (Yazarkasa POS)' }), rawValue: 3 },
+            { id: '4', label: t('PosTipi_Ortak', { defaultValue: 'Ortak POS / Ödeme Kuruluşu' }), rawValue: 4 }
+        ];
+    }, [externalOptions, t]);
 
     const selectedOption = useMemo(() => {
-        if (!value) return undefined;
-        return options.find(o => o.id === value?.toString());
+        if (value === undefined || value === null || value === '') return undefined;
+        return options.find(o => o.id === value.toString());
     }, [value, options]);
 
     return (
