@@ -46,12 +46,16 @@ export { type ActionMenuItem, type ActionMenuProps };
 export interface WizardStepProps {
     id?: string;
     title: string;
+    description?: string;
+    badge?: ReactNode;
     icon?: ReactNode;
     children: ReactNode;
     isValid?: boolean; // Adımın geçerli olup olmadığını kontrol etmek için
     onValidate?: () => boolean | Promise<boolean>; // İleri gitmeden önce çalıştırılacak doğrulama fonksiyonu
     actions?: ActionMenuItem[];
     extraDropdownActions?: ActionMenuItem[];
+    footerSummary?: ReactNode;
+    footerExtraActions?: ReactNode;
 }
 
 export const WizardStep: React.FC<WizardStepProps> = ({ children }) => {
@@ -62,6 +66,7 @@ export interface BaseWizardPageProps {
     id?: string;
     title: string;
     pageTitle?: string;
+    recordTitle?: string;
     icon?: ReactNode;
     subtitle?: ReactNode;
     subtitleLeft?: ReactNode;
@@ -87,6 +92,9 @@ export interface BaseWizardPageProps {
     onFinish: () => void | Promise<void>;
     children: ReactNode;
     finishText?: string;
+    nextText?: string;
+    prevText?: string;
+    cancelText?: string;
     isFinishing?: boolean;
     asForm?: boolean;
     hideBreadcrumb?: boolean;
@@ -98,6 +106,17 @@ export interface BaseWizardPageProps {
     asTabs?: boolean;
     isEditMode?: boolean;
     navigationMode?: 'wizard' | 'tabs';
+
+    // Gelişmiş Sihirbaz Düzeni & Navigasyon
+    stickyFooter?: boolean;
+    allowFreeNavigation?: boolean;
+    showFooterInTabMode?: boolean;
+    hideCancelButton?: boolean;
+    hidePrevOnFirstStep?: boolean;
+    stepBanner?: ReactNode;
+    footerSummary?: ReactNode;
+    footerExtraActions?: ReactNode;
+    disableKeyboardShortcut?: boolean;
 
     // Aktif Aşama / Adım Yönetimi & Hafıza (Step Preservation)
     activeStepIndex?: number;
@@ -163,6 +182,7 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
     id,
     title,
     pageTitle,
+    recordTitle,
     icon,
     subtitle,
     subtitleLeft,
@@ -186,6 +206,9 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
     onFinish,
     children,
     finishText,
+    nextText,
+    prevText,
+    cancelText,
     isFinishing = false,
     asForm = false,
     hideBreadcrumb = false,
@@ -195,6 +218,15 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
     asTabs = false,
     isEditMode = false,
     navigationMode,
+    stickyFooter = false,
+    allowFreeNavigation = false,
+    showFooterInTabMode = false,
+    hideCancelButton = false,
+    hidePrevOnFirstStep = false,
+    stepBanner,
+    footerSummary,
+    footerExtraActions,
+    disableKeyboardShortcut = false,
     activeStepIndex,
     activeStepId,
     initialStepIndex,
@@ -519,21 +551,35 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
     };
 
     const handleStepClick = async (targetIndex: number) => {
-        const canNavigate = isTabMode
-            ? (targetIndex !== currentStepIndex && !isFinishing)
-            : (targetIndex < currentStepIndex && !isFinishing);
+        if (targetIndex === currentStepIndex || isFinishing) return;
 
-        if (canNavigate) {
-            if (onBeforeStepChange) {
-                const canProceed = await onBeforeStepChange(currentStepIndex, targetIndex);
-                if (!canProceed) return;
+        const isForward = targetIndex > currentStepIndex;
+        const canNavigate = isTabMode || allowFreeNavigation || !isForward;
+
+        if (!canNavigate) return;
+
+        if (!isTabMode && isForward) {
+            for (let i = currentStepIndex; i < targetIndex; i++) {
+                const stepToCheck = steps[i];
+                if (stepToCheck?.props?.onValidate) {
+                    const isValid = await stepToCheck.props.onValidate();
+                    if (!isValid) return;
+                }
+                if (stepToCheck?.props?.isValid === false) {
+                    return;
+                }
             }
-            changeStep(targetIndex);
         }
+
+        if (onBeforeStepChange) {
+            const canProceed = await onBeforeStepChange(currentStepIndex, targetIndex);
+            if (!canProceed) return;
+        }
+        changeStep(targetIndex);
     };
 
-    const handleFinish = async () => {
-        if (isTabMode) {
+    const handleFinish = useCallback(async () => {
+        if (isTabMode || allowFreeNavigation) {
             for (let i = 0; i < steps.length; i++) {
                 const step = steps[i];
                 if (step?.props?.onValidate) {
@@ -549,24 +595,24 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
                 }
             }
         } else {
-            const currentStep = steps[currentStepIndex];
+            const activeStep = steps[currentStepIndex];
 
             // Son adımda da onValidate kontrolü varsa çalıştır
-            if (currentStep?.props?.onValidate) {
-                const isValid = await currentStep.props.onValidate();
+            if (activeStep?.props?.onValidate) {
+                const isValid = await activeStep.props.onValidate();
                 if (!isValid) {
                     return;
                 }
             }
 
-            if (currentStep?.props?.isValid === false) {
+            if (activeStep?.props?.isValid === false) {
                 return;
             }
         }
 
         await onFinish();
         clearStepFromStorage();
-    };
+    }, [isTabMode, allowFreeNavigation, steps, currentStepIndex, onFinish, clearStepFromStorage]);
 
     const handleCancel = useCallback(async () => {
         if (isCancelling || isFinishing) return;
@@ -581,8 +627,45 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
         }
     }, [clearStepFromStorage, onClose, isCancelling, isFinishing]);
 
-    const { setHeader, clearHeader } = useHeaderApi() || {};
+    const { setHeader, clearHeader, setHeaderBreadcrumbOptions } = useHeaderApi() || {};
     const headerIdRef = useRef(`base-wizard-back-${Math.random().toString(36).substr(2, 9)}`);
+
+    // Breadcrumb başlığını (recordTitle / title / pageTitle) otomatik senkronize et
+    const effectiveRecordTitle = useMemo(() => {
+        if (recordTitle && typeof recordTitle === 'string' && recordTitle.trim()) {
+            return recordTitle.trim();
+        }
+        if (typeof title === 'string' && title.trim()) {
+            return title.trim();
+        }
+        if (typeof pageTitle === 'string' && pageTitle.trim()) {
+            return pageTitle.trim();
+        }
+        return undefined;
+    }, [recordTitle, title, pageTitle]);
+
+    useEffect(() => {
+        if (hideBreadcrumb || !setHeaderBreadcrumbOptions || !effectiveRecordTitle) return;
+        setHeaderBreadcrumbOptions({ recordTitle: effectiveRecordTitle });
+        return () => {
+            setHeaderBreadcrumbOptions(null);
+        };
+    }, [hideBreadcrumb, effectiveRecordTitle, setHeaderBreadcrumbOptions]);
+
+    // Ctrl+S / Cmd+S kısayolu ile son adımda veya sekme modunda kaydetmeyi tetikle
+    useEffect(() => {
+        if (disableKeyboardShortcut || isOpen === false) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                if (!isFinishing && !isCancelling && (isTabMode || currentStepIndex === totalSteps - 1)) {
+                    handleFinish();
+                }
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [disableKeyboardShortcut, isOpen, isFinishing, isCancelling, isTabMode, currentStepIndex, totalSteps, handleFinish]);
 
     const handleBackClick = useCallback(async () => {
         if (onClose) {
@@ -697,14 +780,74 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
         return null;
     }
 
-    const resolvedFinishText = finishText || t('auto_bitti_9a34') || 'Bitti';
-    const resolvedProcessingText = t('auto_isleniyor_3f1b') || 'İşleniyor...';
+    const resolvedFinishText = finishText || t('auto_bitti_9a34', 'Bitti');
+    const resolvedNextText = nextText || t('auto_ileri_c235', 'İleri');
+    const resolvedPrevText = prevText || t('auto_geri_8f21', 'Geri');
+    const resolvedCancelText = cancelText || t('auto_iptal_2517', 'İptal');
+    const resolvedProcessingText = t('auto_isleniyor_3f1b', 'İşleniyor...');
+    const resolvedFooterSummary = currentStep?.props?.footerSummary !== undefined ? currentStep.props.footerSummary : footerSummary;
+    const resolvedFooterExtraActions = currentStep?.props?.footerExtraActions !== undefined ? currentStep.props.footerExtraActions : footerExtraActions;
+    const shouldRenderPrev = !isTabMode && !(hidePrevOnFirstStep && currentStepIndex === 0);
+
+    const footerElement = (
+        <div
+            className={`wizard-footer ${stickyFooter ? 'wizard-footer-sticky' : ''} ${resolvedFooterSummary ? 'has-summary' : ''}`}
+        >
+            {shouldRenderPrev ? (
+                <div className="wizard-footer-left">
+                    <PrevButton
+                        onClick={handleBack}
+                        disabled={currentStepIndex === 0 || isFinishing || isCancelling}
+                        text={resolvedPrevText}
+                    />
+                </div>
+            ) : !resolvedFooterSummary ? (
+                <div />
+            ) : null}
+
+            {resolvedFooterSummary && (
+                <div className="wizard-footer-summary">
+                    {resolvedFooterSummary}
+                </div>
+            )}
+
+            <div className="wizard-footer-actions">
+                {resolvedFooterExtraActions}
+
+                {!hideCancelButton && onClose && (
+                    <CancelButton
+                        onClick={handleCancel}
+                        disabled={isFinishing || isCancelling}
+                        isSaving={isCancelling}
+                        text={resolvedCancelText}
+                    />
+                )}
+
+                {!isTabMode && currentStepIndex < totalSteps - 1 ? (
+                    <NextButton
+                        onClick={handleNext}
+                        disabled={isFinishing || isCancelling}
+                        text={resolvedNextText}
+                    />
+                ) : (
+                    <FinishButton
+                        onClick={handleFinish}
+                        disabled={isFinishing || isCancelling}
+                        isSaving={isFinishing}
+                        text={resolvedFinishText}
+                        loadingText={resolvedProcessingText}
+                        className="wizard-btn-finish"
+                    />
+                )}
+            </div>
+        </div>
+    );
 
     const wizardContent = (
         <div
             id={id}
             ref={containerRef}
-            className={`base-card-page wizard-page-wrapper flex-col flex-1 min-h-0 ${className || ''}`}
+            className={`base-card-page wizard-page-wrapper flex-col flex-1 min-h-0 ${stickyFooter ? 'wizard-has-sticky-footer' : ''} ${className || ''}`}
         >
             <BaseCardPageHeader
                 title={title || pageTitle}
@@ -717,14 +860,19 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
                 {...mergedHeaderProps}
             />
 
-            <div className="wizard-page-container flex-col flex-1 min-h-0">
+            <div className={`wizard-page-container flex-col flex-1 min-h-0 ${showFooterInTabMode ? 'wizard-show-tab-footer' : ''}`}>
                 {/* Stepper / Tab Header */}
                 {isTabMode ? (
                     <BaseTab
                         className="wizard-tab-header"
                         tabs={steps.map((step, index) => ({
                             id: index,
-                            label: step.props.title,
+                            label: step.props.badge ? (
+                                <span className="wizard-tab-label-wrap">
+                                    <span>{step.props.title}</span>
+                                    <span className="wizard-step-badge">{step.props.badge}</span>
+                                </span>
+                            ) : step.props.title,
                             icon: step.props.icon
                         }))}
                         activeId={currentStepIndex}
@@ -735,20 +883,41 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
                         {steps.map((step, index) => {
                             const isActive = index === currentStepIndex;
                             const isCompleted = index < currentStepIndex;
+                            const isClickable = (isCompleted || (allowFreeNavigation && !isActive)) && !isFinishing;
 
                             return (
-                                <React.Fragment key={index}>
+                                <React.Fragment key={step.props.id || index}>
                                     <div
-                                        className={`wizard-step-item ${isCompleted ? 'completed cursor-pointer' : ''} ${!(isActive || isCompleted) ? 'inactive' : ''}`}
-                                        onClick={() => isCompleted && handleStepClick(index)}
-                                        title={isCompleted ? t('auto_bu_adima_don', 'Bu adıma dön') : undefined}
+                                        className={`wizard-step-item ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''} ${isClickable ? 'cursor-pointer' : ''} ${!(isActive || isCompleted || allowFreeNavigation) ? 'inactive' : ''}`}
+                                        onClick={() => isClickable && handleStepClick(index)}
+                                        title={
+                                            isCompleted
+                                                ? t('auto_bu_adima_don', 'Bu adıma dön')
+                                                : allowFreeNavigation && !isActive
+                                                    ? t('auto_bu_adima_gec', 'Bu adıma geç')
+                                                    : undefined
+                                        }
                                     >
                                         <div className={`wizard-step-number ${isActive ? 'active' : isCompleted ? 'completed' : 'pending'}`}>
-                                            {isCompleted ? <Check size={16} /> : index + 1}
+                                            {isCompleted ? <Check size={16} /> : (step.props.icon || index + 1)}
                                         </div>
-                                        <span className={`wizard-step-text ${isActive ? 'active' : isCompleted ? 'completed' : 'pending'}`}>
-                                            {step.props.title}
-                                        </span>
+                                        <div className="wizard-step-label-group">
+                                            <div className="wizard-step-title-row">
+                                                <span className={`wizard-step-text ${isActive ? 'active' : isCompleted ? 'completed' : 'pending'}`}>
+                                                    {step.props.title}
+                                                </span>
+                                                {step.props.badge && (
+                                                    <span className="wizard-step-badge">
+                                                        {step.props.badge}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {step.props.description && (
+                                                <span className="wizard-step-desc">
+                                                    {step.props.description}
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
                                     {index < totalSteps - 1 && (
                                         <div className={`wizard-step-divider ${isCompleted ? 'completed' : 'pending'}`} />
@@ -759,51 +928,24 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
                     </div>
                 )}
 
-                {/* Content & Scroll Container (Footer her zaman content'in altında yer alır) */}
+                {/* Opsiyonel Sabit Adım Üst Şeridi (stepBanner) */}
+                {stepBanner && (
+                    <div className="wizard-step-banner">
+                        {stepBanner}
+                    </div>
+                )}
+
+                {/* Content & Scroll Container */}
                 <div className="wizard-content">
                     <div className="wizard-content-inner flex flex-col flex-1">
                         {currentStep}
                     </div>
 
-                    {/* Footer */}
-                    <div className="wizard-footer">
-                        {!isTabMode ? (
-                            <PrevButton
-                                onClick={handleBack}
-                                disabled={currentStepIndex === 0 || isFinishing || isCancelling}
-                                text={t('auto_geri_8f21') || 'Geri'}
-                            />
-                        ) : <div />}
-
-                        <div className="wizard-footer-actions">
-                            {onClose && (
-                                <CancelButton
-                                    onClick={handleCancel}
-                                    disabled={isFinishing || isCancelling}
-                                    isSaving={isCancelling}
-                                    text={t('auto_iptal_2517') || 'İptal'}
-                                />
-                            )}
-
-                            {!isTabMode && currentStepIndex < totalSteps - 1 ? (
-                                <NextButton
-                                    onClick={handleNext}
-                                    disabled={isFinishing || isCancelling}
-                                    text={t('auto_ileri_c235') || 'İleri'}
-                                />
-                            ) : (
-                                <FinishButton
-                                    onClick={handleFinish}
-                                    disabled={isFinishing || isCancelling}
-                                    isSaving={isFinishing}
-                                    text={resolvedFinishText}
-                                    loadingText={resolvedProcessingText}
-                                    className="wizard-btn-finish"
-                                />
-                            )}
-                        </div>
-                    </div>
+                    {!stickyFooter && footerElement}
                 </div>
+
+                {/* Sabit (Sticky) Footer - Scroll alanının dışında hep görünür */}
+                {stickyFooter && footerElement}
             </div>
         </div>
     );

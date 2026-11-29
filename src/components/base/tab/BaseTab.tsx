@@ -18,7 +18,7 @@ export { type ActionMenuItem, type ActionMenuProps };
 
 export interface BaseTabItem {
   id: string | number;
-  label?: string;
+  label?: React.ReactNode;
   name?: string;
   title?: string;
   icon?: React.ReactNode;
