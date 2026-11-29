@@ -44,6 +44,7 @@ export interface SpreadsheetGridProps {
     pinSettingsColumn?: boolean;
     isInvalid?: boolean;
     error?: string | boolean;
+    newRowFocusColId?: string;
 }
 
 export type SpreadsheetSettingsColumnPosition = 'fixed' | 'inline' | 'end';
@@ -76,7 +77,8 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     settingsColumnPosition = 'fixed',
     pinSettingsColumn,
     isInvalid = false,
-    error
+    error,
+    newRowFocusColId
 }) => {
     const isPinned = pinSettingsColumn !== undefined
         ? pinSettingsColumn
@@ -134,6 +136,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     const visibleColumnsRef = useRef(visibleColumns);
     const lastFocusedRowIndexRef = useRef(-1);
     const pendingFocusNewRow = useRef(false);
+    const mouseDownWasFocusedRef = useRef<{ el: EventTarget | null; wasFocused: boolean }>({ el: null, wasFocused: false });
 
     const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
     const [mobileEditRowIndex, setMobileEditRowIndex] = useState(null);
@@ -204,6 +207,19 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
         return false;
     };
 
+    const focusNewRowTargetCell = (rIndex) => {
+        if (newRowFocusColId) {
+            const targetColIdx = activeColumns.findIndex(c => c.id === newRowFocusColId);
+            if (targetColIdx !== -1 && focusInputInCell(rIndex, targetColIdx)) {
+                try {
+                    tbodyRef.current?.children[rIndex]?.scrollIntoView({ block: 'nearest' });
+                } catch (err) {}
+                return true;
+            }
+        }
+        return focusFirstInputInRow(rIndex);
+    };
+
     const checkCanAddRow = (targetRowIndex?: number): boolean => {
         if (!validateBeforeAdd) return true;
 
@@ -261,7 +277,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                 setMobileEditRowIndex(emptyRowIndex);
             } else {
                 setTimeout(() => {
-                    focusFirstInputInRow(emptyRowIndex);
+                    focusNewRowTargetCell(emptyRowIndex);
                 }, 50);
             }
             return;
@@ -313,7 +329,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
         if (pendingFocusNewRow.current && currentLength > prevDataLengthRef.current) {
             pendingFocusNewRow.current = false;
             setTimeout(() => {
-                focusFirstInputInRow(currentLength - 1);
+                focusNewRowTargetCell(currentLength - 1);
             }, 30);
         }
         prevDataLengthRef.current = currentLength;
@@ -835,7 +851,42 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                                 </th>
                             </tr>
                         </thead>
-                        <tbody ref={tbodyRef} onFocusCapture={handleFocusIn}>
+                        <tbody
+                            ref={tbodyRef}
+                            onFocusCapture={handleFocusIn}
+                            onMouseDownCapture={(e) => {
+                                const target = e.target as HTMLElement | null;
+                                if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+                                    mouseDownWasFocusedRef.current = {
+                                        el: target,
+                                        wasFocused: document.activeElement === target
+                                    };
+                                } else {
+                                    mouseDownWasFocusedRef.current = { el: null, wasFocused: false };
+                                }
+                            }}
+                            onMouseUpCapture={(e) => {
+                                const target = e.target as HTMLInputElement | HTMLTextAreaElement | null;
+                                const info = mouseDownWasFocusedRef.current;
+                                mouseDownWasFocusedRef.current = { el: null, wasFocused: false };
+                                if (
+                                    target &&
+                                    (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') &&
+                                    info.el === target &&
+                                    !info.wasFocused
+                                ) {
+                                    requestAnimationFrame(() => {
+                                        if (
+                                            document.activeElement === target &&
+                                            typeof target.select === 'function' &&
+                                            (target.selectionStart === null || target.selectionStart === target.selectionEnd)
+                                        ) {
+                                            target.select();
+                                        }
+                                    });
+                                }
+                            }}
+                        >
                             {data.map((row, rowIndex) => {
                                 const isCurrentRowEmpty = isRowEmpty(row);
                                 return (
