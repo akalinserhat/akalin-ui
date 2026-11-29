@@ -4098,9 +4098,58 @@ input[type="number"] {
   opacity: 0.9;
 }
 
+@media (max-width: 960px) {
+  .wizard-header {
+    padding: 12px 18px;
+  }
+
+  .wizard-step-desc {
+    display: none;
+  }
+
+  .wizard-content {
+    padding: 16px 18px;
+  }
+
+  .wizard-footer.wizard-footer-sticky.has-summary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "summary summary"
+      "left actions";
+    align-items: center;
+    gap: 8px 10px;
+    padding: 10px 16px max(10px, env(safe-area-inset-bottom));
+  }
+
+  .wizard-footer.wizard-footer-sticky.has-summary:not(:has(.wizard-footer-left)) {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "summary"
+      "actions";
+  }
+
+  .wizard-footer.wizard-footer-sticky.has-summary .wizard-footer-summary {
+    grid-area: summary;
+    width: 100%;
+  }
+
+  .wizard-footer.wizard-footer-sticky.has-summary .wizard-footer-left {
+    grid-area: left;
+  }
+
+  .wizard-footer.wizard-footer-sticky.has-summary .wizard-footer-actions {
+    grid-area: actions;
+    width: 100%;
+    flex-direction: row;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}
+
 @media (max-width: 768px) {
   .wizard-header {
-    padding: 12px 16px;
+    padding: 10px 14px;
     overflow-x: auto;
     scrollbar-width: none;
     /* Firefox */
@@ -4115,37 +4164,76 @@ input[type="number"] {
   .wizard-step-desc,
   .wizard-step-badge {
     display: none;
-    /* Hide text on mobile to save space */
+    /* Hide inactive step text on mobile to save space */
   }
 
   .wizard-step-item {
     gap: 0;
   }
 
+  .wizard-step-item.active {
+    gap: 8px;
+  }
+
+  .wizard-step-item.active .wizard-step-text {
+    display: inline;
+    font-size: 13px;
+  }
+
+  .wizard-step-number {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+  }
+
   .wizard-step-divider {
     margin: 0 8px;
-    min-width: 20px;
+    min-width: 18px;
   }
 
   .wizard-content {
-    padding: 16px;
+    padding: 12px 14px;
   }
 
-  .wizard-footer {
+  .wizard-footer:not(.wizard-footer-sticky) {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
     padding: 12px 16px;
   }
 
-  .wizard-footer .btn {
+  .wizard-footer:not(.wizard-footer-sticky) .btn {
     width: 100%;
   }
 
-  .wizard-footer-actions {
+  .wizard-footer:not(.wizard-footer-sticky) .wizard-footer-actions {
     width: 100%;
     flex-direction: column-reverse;
     gap: 8px;
+  }
+
+  .wizard-footer.wizard-footer-sticky {
+    padding: 8px 12px max(10px, env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+
+  .wizard-footer.wizard-footer-sticky .btn {
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 13px;
+    justify-content: center;
+  }
+
+  .wizard-footer.wizard-footer-sticky .wizard-footer-actions {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .wizard-footer.wizard-footer-sticky .wizard-footer-actions .btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
   }
 }
 
