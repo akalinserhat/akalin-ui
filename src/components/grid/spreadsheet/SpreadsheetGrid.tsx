@@ -481,9 +481,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
             if (!checkCanAddRow(rowIndex)) {
                 return;
             }
-            if (onCustomAddAction) {
-                onCustomAddAction();
-            } else if (autoAddRow) {
+            if (autoAddRow || onCustomAddAction) {
                 handleAddRequest();
             }
         };
@@ -493,7 +491,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
             if (!checkCanAddRow(rowIndex)) {
                 return;
             }
-            if (isEmptyRow && !isEmptyRow(data[rowIndex])) {
+            if (!isEmptyRow || !isEmptyRow(data[rowIndex])) {
                 triggerAdd();
             }
         }
@@ -527,8 +525,11 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
         if (e.key === 'ArrowUp') {
             e.preventDefault();
             if (rowIndex > 0) {
-                focusInputInCell(rowIndex - 1, colIndex);
+                if (!focusInputInCell(rowIndex - 1, colIndex)) {
+                    focusFirstInputInRow(rowIndex - 1);
+                }
                 if (isLastRow && isEmptyRow && isEmptyRow(data[rowIndex])) {
+                    lastFocusedRowIndexRef.current = rowIndex - 1;
                     if (onRemoveRow) onRemoveRow(rowIndex);
                 }
             }
