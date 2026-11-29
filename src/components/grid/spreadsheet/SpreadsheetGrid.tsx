@@ -208,11 +208,17 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     };
 
     const focusNewRowTargetCell = (rIndex) => {
-        if (newRowFocusColId) {
-            const targetColIdx = activeColumns.findIndex(c => c.id === newRowFocusColId);
-            if (targetColIdx !== -1 && focusInputInCell(rIndex, targetColIdx)) {
+        const row = tbodyRef.current?.children[rIndex];
+        if (row && newRowFocusColId) {
+            const targetCell = row.querySelector(`td[data-col-id="${newRowFocusColId}"]`);
+            const targetInput = targetCell?.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])') as HTMLElement | null;
+            if (targetInput) {
+                targetInput.focus({ preventScroll: true });
+                if (typeof (targetInput as any).select === 'function') {
+                    (targetInput as any).select();
+                }
                 try {
-                    tbodyRef.current?.children[rIndex]?.scrollIntoView({ block: 'nearest' });
+                    row.scrollIntoView({ block: 'nearest' });
                 } catch (err) {}
                 return true;
             }
@@ -326,7 +332,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     const prevDataLengthRef = useRef(data?.length || 0);
     useEffect(() => {
         const currentLength = data?.length || 0;
-        if (pendingFocusNewRow.current && currentLength > prevDataLengthRef.current) {
+        if ((pendingFocusNewRow.current || (newRowFocusColId && prevDataLengthRef.current > 0)) && currentLength > prevDataLengthRef.current) {
             pendingFocusNewRow.current = false;
             setTimeout(() => {
                 focusNewRowTargetCell(currentLength - 1);
@@ -931,6 +937,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                                         return (
                                             <td
                                                 key={col.id || colIndex}
+                                                data-col-id={col.id || colIndex}
                                                 className={`spreadsheet-cell ${isCellInvalid ? 'is-invalid' : ''} ${customCellClass}`}
                                                 style={{
                                                     padding: col.padding !== undefined ? col.padding : 0,
