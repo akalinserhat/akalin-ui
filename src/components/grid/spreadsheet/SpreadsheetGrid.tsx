@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { Columns, GripVertical, ArrowUp, ArrowDown, MoreVertical, X, Plus, Trash2, Settings } from 'lucide-react';
@@ -12,7 +12,7 @@ import EkleFloatCircleButton from '../../button/EkleFloatCircleButton';
 export interface SpreadsheetGridProps {
     columns: any[];
     data: any[];
-    rowActions?: any[];
+    rowActions?: any[] | ((row: any, rowIndex: number) => any[]);
     striped?: boolean;
     bordered?: boolean;
     onAddRow?: () => void;
@@ -138,12 +138,17 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
     const [mobileEditRowIndex, setMobileEditRowIndex] = useState(null);
 
-    const computedRowActions = rowActions || (onRemoveRow ? [{
-        icon: <Trash2 size={16} />,
-        danger: true,
-        label: t('Satırı Sil', 'Satırı Sil'),
-        onClick: (row, rowIndex) => onRemoveRow(rowIndex)
-    }] : []);
+    const getRowActions = useCallback((row: any, rowIndex: number): any[] => {
+        if (typeof rowActions === 'function') {
+            return rowActions(row, rowIndex) || [];
+        }
+        return rowActions || (onRemoveRow ? [{
+            icon: <Trash2 size={16} />,
+            danger: true,
+            label: t('Satırı Sil', 'Satırı Sil'),
+            onClick: (_row: any, idx: number) => onRemoveRow(idx)
+        }] : []);
+    }, [rowActions, onRemoveRow, t]);
 
     const activeColumns = visibleColumns
         .map(id => columns.find((c, i) => (c.id || i.toString()) === id))
@@ -850,8 +855,9 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                                         }
                                         if (onRowDoubleClick) {
                                             onRowDoubleClick(row, rowIndex, e);
-                                        } else if (computedRowActions && computedRowActions.length > 0) {
-                                            const defaultAction = computedRowActions.find((a: any) => !a?.danger && !a?.disabled);
+                                        } else {
+                                            const rowActionsList = getRowActions(row, rowIndex);
+                                            const defaultAction = rowActionsList.find((a: any) => !a?.danger && !a?.disabled && !a?.custom);
                                             if (defaultAction && defaultAction.onClick) {
                                                 defaultAction.onClick(row, rowIndex);
                                             }
@@ -907,22 +913,26 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                                             }
                                         }}
                                     >
-                                        {computedRowActions.length > 0 && (
-                                            <div className="spreadsheet-row-actions spreadsheet-row-actions-container">
-                                                <ActionMenu
-                                                    triggerIcon={<MoreVertical size={16} />}
-                                                    actions={computedRowActions.map((action) => ({
-                                                        icon: action.icon,
-                                                        label: action.label || t('İşlem', 'İşlem'),
-                                                        variant: (action.danger || action.className?.includes('danger')) ? 'danger' : 'secondary',
-                                                        onClick: (e) => {
-                                                            if (e && e.stopPropagation) e.stopPropagation();
-                                                            if (action.onClick) action.onClick(row, rowIndex);
-                                                        }
-                                                    }))}
-                                                />
-                                            </div>
-                                        )}
+                                        {(() => {
+                                            const rowActionsList = getRowActions(row, rowIndex);
+                                            return rowActionsList.length > 0 && (
+                                                <div className="spreadsheet-row-actions spreadsheet-row-actions-container">
+                                                    <ActionMenu
+                                                        triggerIcon={<MoreVertical size={16} />}
+                                                        actions={rowActionsList.map((action: any) => ({
+                                                            ...action,
+                                                            icon: action.icon,
+                                                            label: action.label || t('İşlem', 'İşlem'),
+                                                            variant: (action.danger || action.className?.includes('danger')) ? 'danger' : (action.variant || 'secondary'),
+                                                            onClick: action.onClick ? (e: any) => {
+                                                                if (e && e.stopPropagation) e.stopPropagation();
+                                                                action.onClick(row, rowIndex);
+                                                            } : undefined
+                                                        }))}
+                                                    />
+                                                </div>
+                                            );
+                                        })()}
                                     </td>
                                 </tr>
                                 );
