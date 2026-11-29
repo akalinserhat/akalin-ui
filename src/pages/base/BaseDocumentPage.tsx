@@ -211,10 +211,25 @@ const getCurrencySymbolHelper = (code?: string): string => {
  * Header (Üst Bilgiler) - Detail (Kalemler Grid'i) - Footer (Alt Toplamlar)
  * yapısını standartlaştıran OOP mimarisi base bileşeni.
  */
+const sanitizeForDirtyComparison = (val: any): any => {
+    if (Array.isArray(val)) {
+        return val.map(sanitizeForDirtyComparison);
+    }
+    if (val && typeof val === 'object' && !(val instanceof Date)) {
+        const cleaned: Record<string, any> = {};
+        const keys = Object.keys(val).sort();
+        for (const k of keys) {
+            if (k.startsWith('_') || k === 'tempId' || k === 'rowKey') continue;
+            cleaned[k] = sanitizeForDirtyComparison(val[k]);
+        }
+        return cleaned;
+    }
+    return val;
+};
+
 const normalizeDocFormData = (data: any): string => {
     if (!data || typeof data !== 'object') return '';
-    const { _gridId, _isDraftTemplate, _draftData, tempId, ...rest } = data;
-    return JSON.stringify(rest);
+    return JSON.stringify(sanitizeForDirtyComparison(data));
 };
 
 const isDocDataMeaningful = (data: any): boolean => {
@@ -321,6 +336,7 @@ const BaseDocumentPage: React.FC<BaseDocumentPageProps> = ({
     const isDirtyControlled = propIsDirty !== undefined;
     const initialFormDataRef = useRef<string | null>(null);
     const hasInitializedFormDataRef = useRef<boolean>(false);
+    const hasUserInteractedRef = useRef<boolean>(false);
 
     // Form veri giriş alanlarının eksiklik ve validasyon taraması
     const runDocumentValidation = useCallback(() => {
@@ -464,10 +480,51 @@ const BaseDocumentPage: React.FC<BaseDocumentPageProps> = ({
         }
     }, [isDirtyControlled, propIsDirty, setIsDocumentDirty]);
 
+    // Belge ID değiştiğinde kullanıcı etkileşim ve başlangıç snapshot durumunu sıfırla
+    useEffect(() => {
+        hasUserInteractedRef.current = false;
+        hasInitializedFormDataRef.current = false;
+        initialFormDataRef.current = null;
+        if (!isDirtyControlled && setIsDocumentDirty) {
+            setIsDocumentDirty(false);
+        }
+    }, [documentId, isDirtyControlled, setIsDocumentDirty]);
+
+    // Gerçek kullanıcı etkileşimlerini (trusted events) izle;
+    // kullanıcı forma dokunmadan önce gerçekleşen asenkron veri yüklemeleri dirty sayılmaz.
+    useEffect(() => {
+        const rootEl = containerRef.current;
+        if (!rootEl) return;
+
+        const markUserInteracted = (ev: Event) => {
+            if (ev.isTrusted) {
+                hasUserInteractedRef.current = true;
+            }
+        };
+
+        rootEl.addEventListener('pointerdown', markUserInteracted, true);
+        rootEl.addEventListener('keydown', markUserInteracted, true);
+        rootEl.addEventListener('input', markUserInteracted, true);
+        rootEl.addEventListener('change', markUserInteracted, true);
+        rootEl.addEventListener('paste', markUserInteracted, true);
+
+        return () => {
+            rootEl.removeEventListener('pointerdown', markUserInteracted, true);
+            rootEl.removeEventListener('keydown', markUserInteracted, true);
+            rootEl.removeEventListener('input', markUserInteracted, true);
+            rootEl.removeEventListener('change', markUserInteracted, true);
+            rootEl.removeEventListener('paste', markUserInteracted, true);
+        };
+    }, []);
+
     // SpreadsheetGrid gibi DOM olaylarını yakalayarak formu anında dirty yap
     useEffect(() => {
         const markDirty = () => {
             if (!isDirtyControlled) {
+                // Kullanıcı henüz forma dokunmadıysa (ilk yükleme/otomatik hesaplama) dirty yapma
+                if (!hasUserInteractedRef.current) {
+                    return;
+                }
                 if (!documentId && !isDocDataMeaningful(formData)) {
                     return;
                 }
@@ -491,17 +548,22 @@ const BaseDocumentPage: React.FC<BaseDocumentPageProps> = ({
     useEffect(() => {
         if (!formData) return;
 
-        // Form ilk kez yüklendiğinde snapshot al
-        if (!hasInitializedFormDataRef.current) {
-            // Edit modunda backend'den asıl veri gelene kadar bekle
+        // Kullanıcı henüz form ile etkileşime girmediyse (ilk yükleme, backend verisi veya
+        // alt bileşenlerin başlangıç senkronizasyonu), mevcut durumu temiz başlangıç snapshot'ı olarak güncelle.
+        if (!hasInitializedFormDataRef.current || !hasUserInteractedRef.current) {
             if (documentId && (!formData.id && (!formData.kalemler || formData.kalemler.length === 0) && (!formData.kampanyalar || formData.kampanyalar.length === 0))) {
                 return;
             }
             try {
                 initialFormDataRef.current = normalizeDocFormData(formData);
                 hasInitializedFormDataRef.current = true;
-                if (!isDirtyControlled && setIsDocumentDirty) {
-                    setIsDocumentDirty(false);
+                if (!isDirtyControlled) {
+                    if (setIsDocumentDirty) {
+                        setIsDocumentDirty(false);
+                    }
+                    if (onDirtyChange) {
+                        onDirtyChange(false);
+                    }
                 }
             } catch (e) {
                 hasInitializedFormDataRef.current = true;
@@ -509,7 +571,7 @@ const BaseDocumentPage: React.FC<BaseDocumentPageProps> = ({
             return;
         }
 
-        // Form başlatıldıktan sonra formData değişmişse dirty yap, eski haline döndüyse temizle
+        // Kullanıcı etkileşimi sonrası formData değişmişse dirty yap, eski haline döndüyse temizle
         if (initialFormDataRef.current !== null) {
             try {
                 const currentStr = normalizeDocFormData(formData);
