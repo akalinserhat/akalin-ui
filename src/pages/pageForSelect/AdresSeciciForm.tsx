@@ -520,7 +520,9 @@ const AdresSeciciForm: React.FC<AdresSeciciFormProps> = ({
                 const isCompleted = idx < currentLevelIndex;
                 const isActive = idx === currentLevelIndex;
                 const isPending = idx > currentLevelIndex;
-                const selection = isCompleted ? selections[idx] : null;
+                const selection = isCompleted
+                  ? selections.find((s) => s.levelId === level.id) ?? null
+                  : null;
 
                 return (
                   <div key={level.id} className="adres-secici-step">
