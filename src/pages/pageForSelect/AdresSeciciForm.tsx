@@ -160,7 +160,7 @@ const AdresSeciciForm: React.FC<AdresSeciciFormProps> = ({
             
             const parentItem = autoMatched.selections[autoMatched.selections.length - 1] || null;
             if (targetLevelIdx < LEVELS.length) {
-              fetchItems(targetLevelIdx, parentItem);
+              fetchItems(targetLevelIdx, parentItem, autoMatched.selections);
             } else {
               setItems([]);
               setLoading(false);
@@ -209,7 +209,7 @@ const AdresSeciciForm: React.FC<AdresSeciciFormProps> = ({
       setCurrentLevelIndex(nextLevelIndexToFetch);
 
       if (nextLevelIndexToFetch < LEVELS.length) {
-        fetchItems(nextLevelIndexToFetch, parentSel);
+        fetchItems(nextLevelIndexToFetch, parentSel, currentSelections);
       } else {
         setItems([]);
         setLoading(false);
@@ -292,7 +292,7 @@ const AdresSeciciForm: React.FC<AdresSeciciFormProps> = ({
       } else {
         setCurrentLevelIndex(0);
         setSelections([]);
-        fetchItems(0, null);
+        fetchItems(0, null, []);
       }
     }
   }, [isOpen, initialDataKey]);
