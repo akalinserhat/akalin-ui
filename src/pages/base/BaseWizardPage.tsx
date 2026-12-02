@@ -15,6 +15,38 @@
  *   yönlenip geri gelindiğinde kullanıcının kaldığı adımı (location.state, sessionStorage veya props) 
  *   otomatik hatırlayarak geri yükler.
  * - i18n çok dilli desteği ve Material Design 3 tasarım token'ları ile tam uyumludur.
+ *
+ * ============================================================================
+ * KLAVYE KISAYOLLARI VE SEKTÖR STANDARTLARI (KEYBOARD SHORTCUTS REFERENCE)
+ * ============================================================================
+ * Bu bölüm ileride oluşturulacak "Uygulama Kısayolları" yardım ekranı için
+ * merkezi referans olarak da kullanılabilir (`WIZARD_KEYBOARD_SHORTCUTS`).
+ *
+ * 1. İleri / Sonraki Adım (Next Step):
+ *    - macOS:
+ *      • Cmd + Option + Sağ Ok  (Her alanda çalışır; metin girişleriyle çakışmaz)
+ *      • Cmd + Sağ Ok           (Metin girişi dışındayken çalışır; metin içinde satır sonu davranışını korur)
+ *      • Cmd + Enter            (Son adımda Tamamla, önceki adımlarda İleri tetikler)
+ *    - Windows / Linux:
+ *      • Alt + Sağ Ok           (Standart tarayıcı/uygulama ileri kısayolu; metin düzenlemeyle çakışmaz)
+ *      • Ctrl + Alt + Sağ Ok    (Alternatif güvenli kombinasyon)
+ *      • Ctrl + Enter           (Son adımda Tamamla, önceki adımlarda İleri tetikler)
+ *
+ * 2. Geri / Önceki Adım (Previous Step):
+ *    - macOS:
+ *      • Cmd + Option + Sol Ok  (Her alanda çalışır)
+ *      • Cmd + Sol Ok           (Metin girişi dışındayken çalışır; metin içinde satır başı davranışını korur)
+ *    - Windows / Linux:
+ *      • Alt + Sol Ok           (Standart tarayıcı/uygulama geri kısayolu)
+ *      • Ctrl + Alt + Sol Ok    (Alternatif güvenli kombinasyon)
+ *
+ * 3. Kaydet / Tamamla (Finish / Save):
+ *    - macOS: Cmd + S  |  Windows / Linux: Ctrl + S
+ *
+ * Not: `Cmd + Sol/Sağ` (macOS) ve `Ctrl + Sol/Sağ` (Win/Linux) metin girişi (`input`, `textarea`)
+ * içindeyken imleci satır başına/sonuna veya kelime atlatmaya yarar. Bu nedenle metin düzenleme
+ * deneyimini bozmamak adına metin alanları içindeyken `Cmd + Sol/Sağ` yakalanmaz; onun yerine
+ * `Cmd + Option + Sol/Sağ` veya `Cmd + Enter` kullanılır.
  * ============================================================================
  */
 import React, {
@@ -42,6 +74,31 @@ import BaseTab from '../../components/base/tab/BaseTab';
 import ActionMenu, { ActionMenuItem, ActionMenuProps } from '../../components/menu/ActionMenu';
 
 export { type ActionMenuItem, type ActionMenuProps };
+
+/**
+ * Uygulama genelindeki Kısayollar yardım ekranı tarafından doğrudan tüketilebilecek
+ * BaseWizardPage klavye kısayol tanımları.
+ */
+export const WIZARD_KEYBOARD_SHORTCUTS = [
+    {
+        id: 'wizard_next',
+        label: 'Sonraki Adım',
+        mac: ['⌘ + ⌥ + →', '⌘ + → (metin dışında)', '⌘ + Enter'],
+        windowsLinux: ['Alt + →', 'Ctrl + Alt + →', 'Ctrl + Enter']
+    },
+    {
+        id: 'wizard_prev',
+        label: 'Önceki Adım',
+        mac: ['⌘ + ⌥ + ←', '⌘ + ← (metin dışında)'],
+        windowsLinux: ['Alt + ←', 'Ctrl + Alt + ←']
+    },
+    {
+        id: 'wizard_finish',
+        label: 'Tamamla / Kaydet',
+        mac: ['⌘ + S', '⌘ + Enter (son adımda)'],
+        windowsLinux: ['Ctrl + S', 'Ctrl + Enter (son adımda)']
+    }
+] as const;
 
 export interface WizardStepProps {
     id?: string;
@@ -652,20 +709,101 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
         };
     }, [hideBreadcrumb, effectiveRecordTitle, setHeaderBreadcrumbOptions]);
 
-    // Ctrl+S / Cmd+S kısayolu ile son adımda veya sekme modunda kaydetmeyi tetikle
+    const wizardHandlersRef = useRef({
+        handleNext,
+        handleBack,
+        handleFinish
+    });
+    wizardHandlersRef.current = { handleNext, handleBack, handleFinish };
+
+    // Klavye kısayolları:
+    // - Kaydet / Tamamla: Cmd+S (macOS) / Ctrl+S (Win/Linux)
+    // - İleri / Tamamla: Cmd+Enter (macOS) / Ctrl+Enter (Win/Linux)
+    // - İleri Adım: Cmd+Option+Sağ (macOS), Cmd+Sağ (metin dışı macOS), Alt+Sağ / Ctrl+Alt+Sağ (Win/Linux)
+    // - Geri Adım: Cmd+Option+Sol (macOS), Cmd+Sol (metin dışı macOS), Alt+Sol / Ctrl+Alt+Sol (Win/Linux)
     useEffect(() => {
         if (disableKeyboardShortcut || isOpen === false) return;
+
+        const isTextEditingElement = (el: EventTarget | null): boolean => {
+            if (!(el instanceof HTMLElement)) return false;
+            if (el.isContentEditable) return true;
+            if (el.tagName === 'TEXTAREA') return true;
+            if (el.tagName === 'INPUT') {
+                const inputType = (el as HTMLInputElement).type?.toLowerCase() || 'text';
+                return !['checkbox', 'radio', 'button', 'submit', 'reset'].includes(inputType);
+            }
+            return false;
+        };
+
+        const isMacPlatform =
+            typeof navigator !== 'undefined' &&
+            /Mac|iPod|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+
         const onKeyDown = (e: KeyboardEvent) => {
-            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+            if (isFinishing || isCancelling) return;
+
+            const keyLower = e.key.toLowerCase();
+
+            // 1. Cmd+S / Ctrl+S -> Son adımda veya sekme modunda kaydet/tamamla
+            if ((e.metaKey || e.ctrlKey) && !e.altKey && keyLower === 's') {
                 e.preventDefault();
-                if (!isFinishing && !isCancelling && (isTabMode || currentStepIndex === totalSteps - 1)) {
-                    handleFinish();
+                if (isTabMode || currentStepIndex === totalSteps - 1) {
+                    wizardHandlersRef.current.handleFinish();
+                }
+                return;
+            }
+
+            if (isTabMode) return;
+
+            // 2. Cmd+Enter (macOS) / Ctrl+Enter (Win/Linux) -> İleri veya son adımda Tamamla
+            if (e.key === 'Enter' && (isMacPlatform ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey) {
+                e.preventDefault();
+                if (currentStepIndex < totalSteps - 1) {
+                    wizardHandlersRef.current.handleNext();
+                } else {
+                    wizardHandlersRef.current.handleFinish();
+                }
+                return;
+            }
+
+            // 3. İleri / Geri Adım Kısayolları (Sağ / Sol Ok)
+            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+
+            const editingText = isTextEditingElement(e.target);
+
+            // macOS: Cmd+Option+Ok (her yerde) veya Cmd+Ok (metin girişi dışındayken)
+            const isMacShortcut =
+                isMacPlatform &&
+                e.metaKey &&
+                !e.ctrlKey &&
+                !e.shiftKey &&
+                (e.altKey || !editingText);
+
+            // Windows / Linux (veya genel Alt+Ok / Ctrl+Alt+Ok):
+            // Tarayıcı geçmişi geri/ileri davranışını ezerek sihirbaz adımları arasında gezinir.
+            const isWinLinuxShortcut =
+                !e.metaKey &&
+                !e.shiftKey &&
+                e.altKey &&
+                (!isMacPlatform || e.ctrlKey);
+
+            if (!isMacShortcut && !isWinLinuxShortcut) return;
+
+            e.preventDefault();
+            if (e.key === 'ArrowRight') {
+                if (currentStepIndex < totalSteps - 1) {
+                    wizardHandlersRef.current.handleNext();
+                }
+            } else if (e.key === 'ArrowLeft') {
+                if (currentStepIndex > 0) {
+                    wizardHandlersRef.current.handleBack();
                 }
             }
         };
+
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [disableKeyboardShortcut, isOpen, isFinishing, isCancelling, isTabMode, currentStepIndex, totalSteps, handleFinish]);
+    }, [disableKeyboardShortcut, isOpen, isFinishing, isCancelling, isTabMode, currentStepIndex, totalSteps]);
 
     const handleBackClick = useCallback(async () => {
         if (onClose) {
