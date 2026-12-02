@@ -103,6 +103,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fetchSeqRef = useRef(0);
   const autoSelectedKeysRef = useRef<Set<string>>(new Set());
+  const suppressWindowFocusRef = useRef(false);
 
   const resolvedIlceId = ilceId ? Number(ilceId) : null;
   const resolvedMahalleId = adresMahalleId ? Number(adresMahalleId) : null;
@@ -276,6 +277,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       const normalizedQuery = (searchText || '')
         .replace(new RegExp(`[-/,\\s]*${ilceAdi || ''}[\\s/]*${ilAdi || ''}$`, 'i'), '')
         .trim();
+
+      // 0. İç kapı zaten seçiliyse adres hiyerarşisi tamamlanmıştır -> öneri açma
+      if (resolvedIcKapiId) {
+        setSuggestions([]);
+        setIsOpen(false);
+        return;
+      }
 
       // 1. Dış kapı seçili ve iç kapı seçilmemişse -> İç Kapılar (tam liste)
       if (resolvedDisKapiId && !resolvedIcKapiId) {
@@ -466,7 +474,28 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+
+    const handleWindowBlur = () => {
+      if (document.activeElement === textareaRef.current) {
+        suppressWindowFocusRef.current = true;
+      }
+      setIsOpen(false);
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' && document.activeElement === textareaRef.current) {
+        suppressWindowFocusRef.current = true;
+        setIsOpen(false);
+      }
+    };
+
+    window.addEventListener('blur', handleWindowBlur);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('blur', handleWindowBlur);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -611,10 +640,17 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                 onChange(nextText);
               }
             }
-            if (resolvedIlceId && !isOpen) setIsOpen(true);
+            if (resolvedIlceId && !resolvedIcKapiId && !isOpen) setIsOpen(true);
+          }}
+          onMouseDown={() => {
+            suppressWindowFocusRef.current = false;
           }}
           onFocus={() => {
-            if (resolvedIlceId && !disabled && !readOnly) {
+            if (suppressWindowFocusRef.current) {
+              suppressWindowFocusRef.current = false;
+              return;
+            }
+            if (resolvedIlceId && !resolvedIcKapiId && !disabled && !readOnly) {
               setIsOpen(true);
             }
           }}
