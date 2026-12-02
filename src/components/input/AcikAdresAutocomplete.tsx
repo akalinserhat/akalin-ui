@@ -110,6 +110,12 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const suppressWindowFocusRef = useRef(false);
   const prevIlceIdRef = useRef<number | null>(null);
   const lastHydratedKeyRef = useRef<string>('');
+  const latestValueRef = useRef(value);
+  const latestIlAdiRef = useRef(ilAdi);
+  const latestIlceAdiRef = useRef(ilceAdi);
+  latestValueRef.current = value;
+  latestIlAdiRef.current = ilAdi;
+  latestIlceAdiRef.current = ilceAdi;
 
   const resolvedIlId = ilId ? Number(ilId) : null;
   const resolvedIlceId = ilceId ? Number(ilceId) : null;
@@ -174,7 +180,6 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     ].join(':');
 
     if (hierarchyKey === lastHydratedKeyRef.current) return;
-    lastHydratedKeyRef.current = hierarchyKey;
 
     let cancelled = false;
 
@@ -235,17 +240,27 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
 
       if (cancelled || nextChips.length === 0) return;
 
+      lastHydratedKeyRef.current = hierarchyKey;
       setSelectedChips(nextChips);
 
       // Mevcut açık adres metninden chip etiketlerini çıkarıp kalan serbest metni koru
-      let remaining = (value || '').trim();
+      let remaining = (latestValueRef.current || '').trim();
       for (const chip of nextChips) {
         const escaped = chip.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         remaining = remaining.replace(new RegExp(escaped, 'gi'), '').trim();
+        if (chip.seviye === 'Mahalle') {
+          const shortMah = chip.label.replace(/\s+mahallesi$/i, '').trim();
+          if (shortMah && shortMah !== chip.label) {
+            const shortEsc = shortMah.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            remaining = remaining.replace(new RegExp(`^${shortEsc}\\b`, 'i'), '').trim();
+          }
+        }
       }
-      if (ilceAdi && ilAdi) {
-        const ilceEsc = ilceAdi.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const ilEsc = ilAdi.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const curIlceAdi = latestIlceAdiRef.current;
+      const curIlAdi = latestIlAdiRef.current;
+      if (curIlceAdi && curIlAdi) {
+        const ilceEsc = curIlceAdi.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const ilEsc = curIlAdi.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         remaining = remaining.replace(new RegExp(`[-/,\\s]*${ilceEsc}\\s*/\\s*${ilEsc}$`, 'i'), '').trim();
       }
       setFreeText(remaining);
@@ -262,10 +277,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     resolvedCaddeId,
     resolvedDisKapiId,
     resolvedIcKapiId,
-    formatMahalleName,
-    value,
-    ilAdi,
-    ilceAdi
+    formatMahalleName
   ]);
 
   const getActiveStepLabel = (): string => {
