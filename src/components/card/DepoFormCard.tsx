@@ -14,15 +14,12 @@
  */
 
 import React from 'react';
-import { BaseCard } from '@akalin/ui';
+import { BaseCard, BasitInput, BaseDropdownSecici, BaseButton } from '@akalin/ui';
 import { Building2, Warehouse, Copy, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import AdresLayer, { AdresLayerRef } from '../layer/AdresLayer';
 import AdresSeciciButton from '../button/AdresSeciciButton';
 import { AdresSeciciFormResult } from '../../pages/pageForSelect/AdresSeciciForm';
-import BasitInput from '../base/input/BasitInput';
-import BaseDropdownSecici from '../base/list/BaseDropdownSecici';
-import BaseButton from '../base/button/BaseButton';
 
 export interface DepoFormCardItem {
   id?: string | number | null;
