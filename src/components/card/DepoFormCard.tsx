@@ -141,6 +141,11 @@ export interface DepoFormCardProps {
    * BaseCard için varyant ('outlined' | 'elevated' | 'filled')
    */
   variant?: 'outlined' | 'elevated' | 'filled';
+
+  /**
+   * Dış BaseCard çerçevesini kaldırır (ör. BaseCardPage içinde doğrudan içerik alanında göstermek için)
+   */
+  bare?: boolean;
 }
 
 const DepoFormCard = React.forwardRef<HTMLElement, DepoFormCardProps>(({
@@ -163,7 +168,8 @@ const DepoFormCard = React.forwardRef<HTMLElement, DepoFormCardProps>(({
   adresLayerRef,
   adresActionRef,
   className = '',
-  variant = 'outlined'
+  variant = 'outlined',
+  bare = false
 }, ref) => {
   const { t } = useTranslation();
 
@@ -201,12 +207,8 @@ const DepoFormCard = React.forwardRef<HTMLElement, DepoFormCardProps>(({
     }
   };
 
-  return (
-    <BaseCard
-      ref={ref}
-      variant={variant}
-      className={`depo-form-card ${error ? 'has-error' : ''} ${className}`}
-    >
+  const cardBody = (
+    <>
       <div className="depo-form-card-header">
         <div className="depo-form-card-header-left">
           <div className={`depo-form-icon-box ${isBranch ? 'sube' : 'depo'}`}>
@@ -329,6 +331,24 @@ const DepoFormCard = React.forwardRef<HTMLElement, DepoFormCardProps>(({
         disabled={disabled}
         readOnly={readOnly}
       />
+    </>
+  );
+
+  if (bare) {
+    return (
+      <div ref={ref as any} className={`depo-form-bare ${error ? 'has-error' : ''} ${className}`}>
+        {cardBody}
+      </div>
+    );
+  }
+
+  return (
+    <BaseCard
+      ref={ref}
+      variant={variant}
+      className={`depo-form-card ${error ? 'has-error' : ''} ${className}`}
+    >
+      {cardBody}
     </BaseCard>
   );
 });

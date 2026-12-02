@@ -14,6 +14,7 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { MapPin, Loader2, Navigation } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -89,8 +90,10 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState<AcikAdresSuggestionItem[]>([]);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number } | null>(null);
 
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fetchSeqRef = useRef(0);
 
@@ -239,13 +242,42 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inWrapper = wrapperRef.current && wrapperRef.current.contains(target);
+      const inDropdown = dropdownRef.current && dropdownRef.current.contains(target);
+      if (!inWrapper && !inDropdown) {
         setIsOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setDropdownPos(null);
+      return;
+    }
+
+    const updatePosition = () => {
+      const el = textareaRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setDropdownPos({
+        top: rect.bottom + 4,
+        left: rect.left,
+        width: rect.width
+      });
+    };
+
+    updatePosition();
+    window.addEventListener('scroll', updatePosition, true);
+    window.addEventListener('resize', updatePosition);
+    return () => {
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [isOpen]);
 
   const stripLocationSuffix = (rawText: string): string => {
     if (!rawText) return '';
@@ -375,49 +407,62 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         readOnly={readOnly}
       />
 
-      {isOpen && resolvedIlceId && !disabled && !readOnly && (loading || suggestions.length > 0) && (
-        <div className="acik-adres-dropdown">
-          <div className="acik-adres-dropdown-header">
-            <span className="acik-adres-dropdown-title">
-              <Navigation size={12} />
-              {getActiveStepLabel()}
-            </span>
-            {loading && <Loader2 size={13} className="spinning" />}
-          </div>
+      {isOpen && resolvedIlceId && !disabled && !readOnly && (loading || suggestions.length > 0) && dropdownPos &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            className="acik-adres-dropdown"
+            style={{
+              position: 'fixed',
+              top: dropdownPos.top,
+              left: dropdownPos.left,
+              width: dropdownPos.width,
+              marginTop: 0,
+              zIndex: 9999
+            }}
+          >
+            <div className="acik-adres-dropdown-header">
+              <span className="acik-adres-dropdown-title">
+                <Navigation size={12} />
+                {getActiveStepLabel()}
+              </span>
+              {loading && <Loader2 size={13} className="spinning" />}
+            </div>
 
-          <div className="acik-adres-dropdown-list">
-            {suggestions.map((item, idx) => (
-              <button
-                key={`${item.seviye}-${item.id}`}
-                type="button"
-                className={`acik-adres-dropdown-item ${idx === activeIndex ? 'is-active' : ''}`}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  handleSelectSuggestion(item);
-                }}
-                onMouseEnter={() => setActiveIndex(idx)}
-              >
-                <MapPin size={14} className="acik-adres-dropdown-item-icon" />
-                <div className="acik-adres-dropdown-item-body">
-                  <span className="acik-adres-dropdown-item-title">{item.ad}</span>
-                  {item.subtitle && (
-                    <span className="acik-adres-dropdown-item-sub">{item.subtitle}</span>
-                  )}
-                </div>
-                <span className="acik-adres-dropdown-item-badge">
-                  {item.seviye === 'CaddeSokak'
-                    ? t('cadde_kisa', 'Cadde/Sk')
-                    : item.seviye === 'Mahalle'
-                      ? t('mahalle_kisa', 'Mahalle')
-                      : item.seviye === 'DisKapi'
-                        ? t('dis_kapi_kisa', 'Kapı')
-                        : t('ic_kapi_kisa', 'İç Kapı')}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+            <div className="acik-adres-dropdown-list">
+              {suggestions.map((item, idx) => (
+                <button
+                  key={`${item.seviye}-${item.id}`}
+                  type="button"
+                  className={`acik-adres-dropdown-item ${idx === activeIndex ? 'is-active' : ''}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    handleSelectSuggestion(item);
+                  }}
+                  onMouseEnter={() => setActiveIndex(idx)}
+                >
+                  <MapPin size={14} className="acik-adres-dropdown-item-icon" />
+                  <div className="acik-adres-dropdown-item-body">
+                    <span className="acik-adres-dropdown-item-title">{item.ad}</span>
+                    {item.subtitle && (
+                      <span className="acik-adres-dropdown-item-sub">{item.subtitle}</span>
+                    )}
+                  </div>
+                  <span className="acik-adres-dropdown-item-badge">
+                    {item.seviye === 'CaddeSokak'
+                      ? t('cadde_kisa', 'Cadde/Sk')
+                      : item.seviye === 'Mahalle'
+                        ? t('mahalle_kisa', 'Mahalle')
+                        : item.seviye === 'DisKapi'
+                          ? t('dis_kapi_kisa', 'Kapı')
+                          : t('ic_kapi_kisa', 'İç Kapı')}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
