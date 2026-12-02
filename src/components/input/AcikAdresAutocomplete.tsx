@@ -470,8 +470,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         const mapped: AcikAdresSuggestionItem[] = filtered.map((item: any) => ({
           seviye: 'Il',
           id: Number(item.id),
-          ad: item.gorunurAd || item.ad,
-          subtitle: t('il', 'İl')
+          ad: item.gorunurAd || item.ad
         }));
         setSuggestions(mapped);
         setActiveIndex(mapped.length > 0 ? 0 : -1);
@@ -494,8 +493,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         const mapped: AcikAdresSuggestionItem[] = filtered.map((item: any) => ({
           seviye: 'Ilce',
           id: Number(item.id),
-          ad: item.gorunurAd || item.ad,
-          subtitle: ilAdi || t('ilce', 'İlçe')
+          ad: item.gorunurAd || item.ad
         }));
         if (!normalizedQuery && list.length === 1 && mapped.length === 1) {
           const autoKey = `ilce:${resolvedIlId}`;
@@ -1005,7 +1003,15 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
               {loading && <Loader2 size={13} className="spinning" />}
             </div>
 
-            <div className="acik-adres-dropdown-list">
+            <div
+              className={`acik-adres-dropdown-list ${
+                suggestions.every((s) => s.seviye === 'Il' || s.seviye === 'Ilce')
+                  ? 'is-grid'
+                  : suggestions.every((s) => s.seviye === 'DisKapi' || s.seviye === 'IcKapi')
+                    ? 'is-grid-compact'
+                    : ''
+              }`}
+            >
               {suggestions.map((item, idx) => (
                 <button
                   key={`${item.seviye}-${item.id}`}
@@ -1019,9 +1025,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                 >
                   <MapPin size={14} className="acik-adres-dropdown-item-icon" />
                   <div className="acik-adres-dropdown-item-body">
-                    <span className="acik-adres-dropdown-item-level">
-                      {getItemLevelLabel(item.seviye)}
-                    </span>
+                    {item.seviye !== 'Il' && item.seviye !== 'Ilce' && (
+                      <span className="acik-adres-dropdown-item-level">
+                        {getItemLevelLabel(item.seviye)}
+                      </span>
+                    )}
                     <span className="acik-adres-dropdown-item-title">{item.ad}</span>
                     {item.subtitle && (
                       <span className="acik-adres-dropdown-item-sub">{item.subtitle}</span>
