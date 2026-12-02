@@ -209,14 +209,30 @@ const VergiKimlikInput = forwardRef<HTMLInputElement, VergiKimlikInputProps>(({
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         // Sadece rakamları al
         const raw = e.target.value.replace(/\D/g, '');
-        const maxLen = selectedType === 'VKN' ? 10 : 11;
-        const limitedValue = raw.slice(0, maxLen);
+        const maxAllowed = disableTypeSelect ? (selectedType === 'VKN' ? 10 : 11) : 11;
+        const limitedValue = raw.slice(0, maxAllowed);
 
-        const valid = validateVergiKimlik(limitedValue, selectedType);
+        let effectiveType: VergiKimlikTuru = selectedType;
+        if (!disableTypeSelect) {
+            if (limitedValue.length === 11) {
+                effectiveType = 'TCKN';
+            } else if (limitedValue.length === 10 && validateVKN(limitedValue)) {
+                effectiveType = 'VKN';
+            }
+        }
+
+        if (effectiveType !== selectedType) {
+            setSelectedType(effectiveType);
+            if (onTypeModeChange) {
+                onTypeModeChange(effectiveType);
+            }
+        }
+
+        const valid = validateVergiKimlik(limitedValue, effectiveType);
 
         if (onChange) {
             e.target.value = limitedValue;
-            (e as any).target.typeMode = selectedType;
+            (e as any).target.typeMode = effectiveType;
             (e as any).target.isValid = valid;
             onChange(e);
         }
@@ -287,7 +303,7 @@ const VergiKimlikInput = forwardRef<HTMLInputElement, VergiKimlikInputProps>(({
                 onBlur={handleInputBlur}
                 onKeyDown={handleInputKeyDown}
                 placeholder={defaultPlaceholder}
-                maxLength={currentMax}
+                maxLength={disableTypeSelect ? currentMax : 11}
                 required={required}
                 disabled={disabled}
                 autoFocus={autoFocus}
