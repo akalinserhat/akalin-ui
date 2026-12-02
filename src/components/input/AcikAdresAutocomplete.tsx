@@ -95,6 +95,21 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fetchSeqRef = useRef(0);
+  const selectedMahalleNameRef = useRef<string>('');
+
+  const formatMahalleName = (raw?: string | null): string => {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return '';
+    const lower = trimmed.toLocaleLowerCase('tr-TR');
+    if (
+      lower.includes('mahallesi') ||
+      /\bmah\.?$/i.test(lower) ||
+      /\bmh\.?$/i.test(lower)
+    ) {
+      return trimmed;
+    }
+    return `${trimmed} Mahallesi`;
+  };
 
   const resolvedIlceId = ilceId ? Number(ilceId) : null;
   const resolvedMahalleId = adresMahalleId ? Number(adresMahalleId) : null;
@@ -162,9 +177,21 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         const res = await axios.get(`/api/AdresYonetimi/CaddeSokaklar/${resolvedMahalleId}`);
         if (seq !== fetchSeqRef.current) return;
         const list = Array.isArray(res.data) ? res.data : [];
-        const filtered = normalizedQuery
+        let caddeQuery = normalizedQuery;
+        const mahallePrefix = selectedMahalleNameRef.current.trim();
+        if (mahallePrefix) {
+          const lowerQ = caddeQuery.toLocaleLowerCase('tr-TR');
+          const lowerP = mahallePrefix.toLocaleLowerCase('tr-TR');
+          const rawP = mahallePrefix.replace(/\s+mahallesi$/i, '').trim().toLocaleLowerCase('tr-TR');
+          if (lowerQ.startsWith(lowerP)) {
+            caddeQuery = caddeQuery.slice(mahallePrefix.length).trim();
+          } else if (rawP && lowerQ.startsWith(rawP)) {
+            caddeQuery = caddeQuery.slice(rawP.length).replace(/^\s*mahallesi\b/i, '').trim();
+          }
+        }
+        const filtered = caddeQuery
           ? list.filter((item: any) =>
-              (item.gorunurAd || item.ad || '').toLocaleLowerCase('tr-TR').includes(normalizedQuery.toLocaleLowerCase('tr-TR'))
+              (item.gorunurAd || item.ad || '').toLocaleLowerCase('tr-TR').includes(caddeQuery.toLocaleLowerCase('tr-TR'))
             )
           : list;
         const mapped: AcikAdresSuggestionItem[] = filtered.slice(0, 20).map((item: any) => ({
@@ -195,9 +222,9 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       const mapped: AcikAdresSuggestionItem[] = list.map((item: any) => ({
         seviye: item.seviye === 'CaddeSokak' ? 'CaddeSokak' : 'Mahalle',
         id: Number(item.id),
-        ad: item.ad,
+        ad: item.seviye === 'CaddeSokak' ? item.ad : formatMahalleName(item.ad),
         subtitle: item.seviye === 'CaddeSokak'
-          ? `${item.mahalleAdi}${item.koyAdi && item.koyAdi !== item.mahalleAdi ? ` • ${item.koyAdi}` : ''}`
+          ? `${formatMahalleName(item.mahalleAdi)}${item.koyAdi && item.koyAdi !== item.mahalleAdi ? ` • ${item.koyAdi}` : ''}`
           : `${item.koyAdi || ''}`,
         koyId: item.koyId ? Number(item.koyId) : undefined,
         koyAdi: item.koyAdi,
@@ -301,7 +328,8 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     const baseStreet = stripLocationSuffix(value);
 
     if (item.seviye === 'Mahalle') {
-      const streetPart = item.ad;
+      const streetPart = formatMahalleName(item.ad);
+      selectedMahalleNameRef.current = streetPart;
       onSelectHierarchy({
         adresKoyId: item.koyId ?? (adresKoyId ? Number(adresKoyId) : null),
         adresMahalleId: item.id,
@@ -316,7 +344,9 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     }
 
     if (item.seviye === 'CaddeSokak') {
-      const mAdi = item.mahalleAdi && item.mahalleAdi.toLocaleLowerCase('tr-TR') !== 'merkez' ? item.mahalleAdi : '';
+      const mAdi = item.mahalleAdi && item.mahalleAdi.toLocaleLowerCase('tr-TR') !== 'merkez'
+        ? formatMahalleName(item.mahalleAdi)
+        : '';
       const streetPart = [mAdi, item.ad].filter(Boolean).join(' ').trim();
       onSelectHierarchy({
         adresKoyId: item.koyId ?? (adresKoyId ? Number(adresKoyId) : null),
@@ -388,7 +418,24 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         rows={rows}
         value={value}
         onChange={(e) => {
-          onChange(e.target.value);
+          const nextText = e.target.value;
+          if (
+            !nextText.trim() &&
+            onSelectHierarchy &&
+            (resolvedMahalleId || resolvedCaddeId || resolvedDisKapiId || resolvedIcKapiId)
+          ) {
+            selectedMahalleNameRef.current = '';
+            onSelectHierarchy({
+              adresKoyId: null,
+              adresMahalleId: null,
+              adresCaddeSokakId: null,
+              adresDisKapiId: null,
+              adresIcKapiId: null,
+              adres: ''
+            });
+          } else {
+            onChange(nextText);
+          }
           if (resolvedIlceId && !isOpen) setIsOpen(true);
         }}
         onFocus={() => {
