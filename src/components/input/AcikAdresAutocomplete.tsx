@@ -104,6 +104,8 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const fetchSeqRef = useRef(0);
   const autoSelectedKeysRef = useRef<Set<string>>(new Set());
   const suppressWindowFocusRef = useRef(false);
+  const prevIlceIdRef = useRef<number | null>(null);
+  const lastHydratedKeyRef = useRef<string>('');
 
   const resolvedIlceId = ilceId ? Number(ilceId) : null;
   const resolvedMahalleId = adresMahalleId ? Number(adresMahalleId) : null;
@@ -130,20 +132,136 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     return parts.join(' ').trim();
   }, []);
 
-  // İlçe değiştiğinde otomatik seçim hafızasını ve chip'leri sıfırla
+  // İlçe kullanıcı tarafından değiştirildiğinde otomatik seçim hafızasını ve chip'leri sıfırla
   useEffect(() => {
-    autoSelectedKeysRef.current.clear();
-    setSelectedChips([]);
-    setFreeText('');
+    if (prevIlceIdRef.current !== null && prevIlceIdRef.current !== resolvedIlceId) {
+      autoSelectedKeysRef.current.clear();
+      lastHydratedKeyRef.current = '';
+      setSelectedChips([]);
+      setFreeText('');
+    }
+    prevIlceIdRef.current = resolvedIlceId;
   }, [resolvedIlceId]);
 
   // Tüm adres ID'leri dışarıdan sıfırlandıysa chip'leri temizle
   useEffect(() => {
-    if (!resolvedMahalleId && !resolvedCaddeId && !resolvedDisKapiId && !resolvedIcKapiId && selectedChips.length > 0) {
-      setSelectedChips([]);
-      setFreeText('');
+    if (!resolvedMahalleId && !resolvedCaddeId && !resolvedDisKapiId && !resolvedIcKapiId) {
+      lastHydratedKeyRef.current = '';
+      if (selectedChips.length > 0) {
+        setSelectedChips([]);
+        setFreeText('');
+      }
     }
   }, [resolvedMahalleId, resolvedCaddeId, resolvedDisKapiId, resolvedIcKapiId, selectedChips.length]);
+
+  // Düzenle modu veya AdresSecici dönüşünde mevcut ID'lerden chip'leri çözümle
+  useEffect(() => {
+    if (!resolvedMahalleId && !resolvedCaddeId && !resolvedDisKapiId && !resolvedIcKapiId) return;
+
+    const koyIdNum = adresKoyId ? Number(adresKoyId) : null;
+    const hierarchyKey = [
+      resolvedIlceId || '',
+      koyIdNum || '',
+      resolvedMahalleId || '',
+      resolvedCaddeId || '',
+      resolvedDisKapiId || '',
+      resolvedIcKapiId || ''
+    ].join(':');
+
+    if (hierarchyKey === lastHydratedKeyRef.current) return;
+    lastHydratedKeyRef.current = hierarchyKey;
+
+    let cancelled = false;
+
+    const hydrateChips = async () => {
+      const nextChips: SelectedAddressChip[] = [];
+
+      try {
+        if (resolvedMahalleId) {
+          let mahalleLabel = '';
+          if (koyIdNum) {
+            const res = await axios.get(`/api/AdresYonetimi/Mahalleler/${koyIdNum}`);
+            const list = Array.isArray(res.data) ? res.data : [];
+            const found = list.find((m: any) => Number(m.id) === resolvedMahalleId);
+            if (found) mahalleLabel = formatMahalleName(found.gorunurAd || found.ad);
+          } else if (resolvedIlceId) {
+            const res = await axios.get('/api/AdresYonetimi/HizliAra', {
+              params: { ilceId: resolvedIlceId, limit: 500 }
+            });
+            const list = Array.isArray(res.data) ? res.data : [];
+            const found = list.find((m: any) => m.seviye === 'Mahalle' && Number(m.id) === resolvedMahalleId);
+            if (found) mahalleLabel = formatMahalleName(found.ad);
+          }
+          if (mahalleLabel) {
+            nextChips.push({ seviye: 'Mahalle', id: resolvedMahalleId, label: mahalleLabel });
+          }
+        }
+
+        if (resolvedCaddeId && resolvedMahalleId) {
+          const res = await axios.get(`/api/AdresYonetimi/CaddeSokaklar/${resolvedMahalleId}`);
+          const list = Array.isArray(res.data) ? res.data : [];
+          const found = list.find((c: any) => Number(c.id) === resolvedCaddeId);
+          if (found) {
+            nextChips.push({ seviye: 'CaddeSokak', id: resolvedCaddeId, label: found.gorunurAd || found.ad });
+          }
+        }
+
+        if (resolvedDisKapiId && resolvedCaddeId) {
+          const res = await axios.get(`/api/AdresYonetimi/DisKapilar/${resolvedCaddeId}`);
+          const list = Array.isArray(res.data) ? res.data : [];
+          const found = list.find((d: any) => Number(d.id) === resolvedDisKapiId);
+          if (found) {
+            nextChips.push({ seviye: 'DisKapi', id: resolvedDisKapiId, label: `No: ${found.gorunurAd || found.ad}` });
+          }
+        }
+
+        if (resolvedIcKapiId && resolvedDisKapiId) {
+          const res = await axios.get(`/api/AdresYonetimi/IcKapilar/${resolvedDisKapiId}`);
+          const list = Array.isArray(res.data) ? res.data : [];
+          const found = list.find((i: any) => Number(i.id) === resolvedIcKapiId);
+          const rawAd = found ? String(found.gorunurAd || found.ad || '') : '';
+          if (rawAd && !rawAd.toLocaleLowerCase('tr-TR').includes('yok')) {
+            nextChips.push({ seviye: 'IcKapi', id: resolvedIcKapiId, label: `Daire: ${rawAd}` });
+          }
+        }
+      } catch {
+        // Ağ hatasında mevcut metni koru
+      }
+
+      if (cancelled || nextChips.length === 0) return;
+
+      setSelectedChips(nextChips);
+
+      // Mevcut açık adres metninden chip etiketlerini çıkarıp kalan serbest metni koru
+      let remaining = (value || '').trim();
+      for (const chip of nextChips) {
+        const escaped = chip.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        remaining = remaining.replace(new RegExp(escaped, 'gi'), '').trim();
+      }
+      if (ilceAdi && ilAdi) {
+        const ilceEsc = ilceAdi.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const ilEsc = ilAdi.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        remaining = remaining.replace(new RegExp(`[-/,\\s]*${ilceEsc}\\s*/\\s*${ilEsc}$`, 'i'), '').trim();
+      }
+      setFreeText(remaining);
+    };
+
+    hydrateChips();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    resolvedIlceId,
+    adresKoyId,
+    resolvedMahalleId,
+    resolvedCaddeId,
+    resolvedDisKapiId,
+    resolvedIcKapiId,
+    formatMahalleName,
+    value,
+    ilAdi,
+    ilceAdi
+  ]);
 
   const getActiveStepLabel = (): string => {
     if (resolvedDisKapiId && !resolvedIcKapiId) return t('adres_seviye_ic_kapi', 'İç Kapı Seçimi');
@@ -166,12 +284,14 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     }
 
     if (item.seviye === 'Mahalle') {
+      const nextKoyId = item.koyId ?? (adresKoyId ? Number(adresKoyId) : null);
+      lastHydratedKeyRef.current = [resolvedIlceId || '', nextKoyId || '', item.id, '', '', ''].join(':');
       const label = formatMahalleName(item.ad);
       const nextChips: SelectedAddressChip[] = [{ seviye: 'Mahalle', id: item.id, label }];
       setSelectedChips(nextChips);
       setFreeText('');
       onSelectHierarchy({
-        adresKoyId: item.koyId ?? (adresKoyId ? Number(adresKoyId) : null),
+        adresKoyId: nextKoyId,
         adresMahalleId: item.id,
         adresCaddeSokakId: null,
         adresDisKapiId: null,
@@ -184,6 +304,9 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     }
 
     if (item.seviye === 'CaddeSokak') {
+      const nextKoyId = item.koyId ?? (adresKoyId ? Number(adresKoyId) : null);
+      const nextMahalleId = item.mahalleId ?? resolvedMahalleId ?? null;
+      lastHydratedKeyRef.current = [resolvedIlceId || '', nextKoyId || '', nextMahalleId || '', item.id, '', ''].join(':');
       const nextChips: SelectedAddressChip[] = [];
       const existingMahalle = selectedChips.find((c) => c.seviye === 'Mahalle');
       if (existingMahalle) {
@@ -199,8 +322,8 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       setSelectedChips(nextChips);
       setFreeText('');
       onSelectHierarchy({
-        adresKoyId: item.koyId ?? (adresKoyId ? Number(adresKoyId) : null),
-        adresMahalleId: item.mahalleId ?? resolvedMahalleId ?? null,
+        adresKoyId: nextKoyId,
+        adresMahalleId: nextMahalleId,
         adresCaddeSokakId: item.id,
         adresDisKapiId: null,
         adresIcKapiId: null,
@@ -212,6 +335,8 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     }
 
     if (item.seviye === 'DisKapi') {
+      const nextKoyId = adresKoyId ? Number(adresKoyId) : null;
+      lastHydratedKeyRef.current = [resolvedIlceId || '', nextKoyId || '', resolvedMahalleId || '', resolvedCaddeId || '', item.id, ''].join(':');
       const baseChips = selectedChips.filter((c) => c.seviye === 'Mahalle' || c.seviye === 'CaddeSokak');
       const nextChips: SelectedAddressChip[] = [
         ...baseChips,
@@ -220,7 +345,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       setSelectedChips(nextChips);
       setFreeText('');
       onSelectHierarchy({
-        adresKoyId: adresKoyId ? Number(adresKoyId) : null,
+        adresKoyId: nextKoyId,
         adresMahalleId: resolvedMahalleId ?? null,
         adresCaddeSokakId: resolvedCaddeId ?? null,
         adresDisKapiId: item.id,
@@ -233,6 +358,8 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     }
 
     if (item.seviye === 'IcKapi') {
+      const nextKoyId = adresKoyId ? Number(adresKoyId) : null;
+      lastHydratedKeyRef.current = [resolvedIlceId || '', nextKoyId || '', resolvedMahalleId || '', resolvedCaddeId || '', resolvedDisKapiId || '', item.id].join(':');
       const isYok = item.ad.toLocaleLowerCase('tr-TR').includes('yok');
       const baseChips = selectedChips.filter(
         (c) => c.seviye === 'Mahalle' || c.seviye === 'CaddeSokak' || c.seviye === 'DisKapi'
@@ -243,7 +370,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       setSelectedChips(nextChips);
       setFreeText('');
       onSelectHierarchy({
-        adresKoyId: adresKoyId ? Number(adresKoyId) : null,
+        adresKoyId: nextKoyId,
         adresMahalleId: resolvedMahalleId ?? null,
         adresCaddeSokakId: resolvedCaddeId ?? null,
         adresDisKapiId: resolvedDisKapiId ?? null,
@@ -582,6 +709,8 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   };
 
   const textareaDisplayValue = selectedChips.length > 0 ? freeText : value;
+  const hasLocationChips = Boolean((ilId && ilAdi) || (ilceId && ilceAdi));
+  const hasAnyChip = hasLocationChips || selectedChips.length > 0;
 
   return (
     <div ref={wrapperRef} className={`acik-adres-autocomplete ${className}`}>
@@ -589,8 +718,18 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         ref={inputBoxRef}
         className={`acik-adres-input-box ${hasError ? 'is-invalid' : ''} ${disabled ? 'is-disabled' : ''}`}
       >
-        {selectedChips.length > 0 && (
+        {hasAnyChip && (
           <div className="acik-adres-chips">
+            {ilId && ilAdi && (
+              <span className="acik-adres-chip">
+                <span>{ilAdi}</span>
+              </span>
+            )}
+            {ilceId && ilceAdi && (
+              <span className="acik-adres-chip">
+                <span>{ilceAdi}</span>
+              </span>
+            )}
             {selectedChips.map((chip) => (
               <span key={`${chip.seviye}-${chip.id}`} className="acik-adres-chip">
                 <span>{chip.label}</span>
