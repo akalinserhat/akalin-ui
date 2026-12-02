@@ -154,6 +154,7 @@ export { default as PhoneInput, type PhoneInputProps, formatPhoneNumber, validat
 export { default as EmailInput, type EmailInputProps } from './components/input/EmailInput';
 export { default as EpostaSeciciInput, epostaSeciciInput, type EpostaSeciciInputProps, EMAIL_FORMAT_REGEX, isValidEmailAddress } from './components/input/EpostaSeciciInput';
 export { default as CurrencyInput, type CurrencyInputProps } from './components/input/CurrencyInput';
+export { default as AcikAdresAutocomplete, type AcikAdresAutocompleteProps, type AcikAdresSuggestionItem, type AcikAdresHierarchyPatch } from './components/input/AcikAdresAutocomplete';
 export { default as BarcodeScannerInput, type BarcodeScannerInputProps, canOpenBarcodeScanner } from './components/input/BarcodeScannerInput';
 export { default as IbanInput, type IbanInputProps, validateIBAN, formatIBAN } from './components/input/IbanInput';
 export { default as AnahtarOlusturucuInput, ApiKeyInput, type AnahtarOlusturucuInputProps, type ApiKeyInputProps, generateRandomApiKey } from './components/input/AnahtarOlusturucuInput';

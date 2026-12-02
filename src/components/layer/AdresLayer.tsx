@@ -71,6 +71,7 @@ import axios from 'axios';
 import { MapPin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { FieldError } from '@akalin/ui';
+import AcikAdresAutocomplete, { AcikAdresHierarchyPatch } from '../input/AcikAdresAutocomplete';
 import AdresSeciciForm, { AdresSeciciFormResult } from '../../pages/pageForSelect/AdresSeciciForm';
 import ModulTanitimModal from '../modal/ModulTanitimModal';
 import useModulGate from '../../hooks/UI/useModulGate';
@@ -489,9 +490,7 @@ const AdresLayer = React.forwardRef<AdresLayerRef, AdresLayerProps>(({
     }
   };
 
-  const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const text = e.target.value;
-
+  const handleTextareaTextChange = (text: string) => {
     if (onAdresChange) {
       onAdresChange(text);
     }
@@ -503,6 +502,29 @@ const AdresLayer = React.forwardRef<AdresLayerRef, AdresLayerProps>(({
         acikAdres: text
       });
     }
+  };
+
+  const handleAutocompleteHierarchy = (patch: AcikAdresHierarchyPatch) => {
+    if (onAdresChange) {
+      onAdresChange(patch.adres);
+    }
+
+    if (onChange) {
+      onChange({
+        ...(value || {}),
+        adres: patch.adres,
+        acikAdres: patch.adres,
+        adresKoyId: patch.adresKoyId ?? value?.adresKoyId ?? null,
+        adresMahalleId: patch.adresMahalleId ?? value?.adresMahalleId ?? null,
+        adresCaddeSokakId: patch.adresCaddeSokakId ?? null,
+        adresDisKapiId: patch.adresDisKapiId ?? null,
+        adresIcKapiId: patch.adresIcKapiId ?? null
+      });
+    }
+  };
+
+  const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    handleTextareaTextChange(e.target.value);
   };
 
   const handleAdresSeciciSave = (result: AdresSeciciFormResult) => {
@@ -658,19 +680,29 @@ const AdresLayer = React.forwardRef<AdresLayerRef, AdresLayerProps>(({
         </div>
       </div>
 
-      {/* ALT SATIR: Açık Adres */}
+      {/* ALT SATIR: Açık Adres (Dinamik Hızlı Öneri + Serbest Metin) */}
       <div className="adres-layer-field full-width">
         <label className="form-label">
           {resolvedAdresLabel} {required && <span className="required-mark">*</span>}
         </label>
-        <textarea
-          className={`form-input ${resolvedAdresError ? 'is-invalid' : ''}`}
-          rows={adresRows}
+        <AcikAdresAutocomplete
           value={currentAdres}
-          onChange={handleTextareaChange}
+          onChange={handleTextareaTextChange}
+          onSelectHierarchy={handleAutocompleteHierarchy}
+          ilId={currentIlId}
+          ilceId={currentIlceId}
+          ilAdi={iller.find(i => Number(i.id) === Number(currentIlId))?.ad || value?.ilAdi || null}
+          ilceAdi={ilceler.find(i => Number(i.id) === Number(currentIlceId))?.ad || value?.ilceAdi || null}
+          adresKoyId={value?.adresKoyId}
+          adresMahalleId={value?.adresMahalleId}
+          adresCaddeSokakId={value?.adresCaddeSokakId}
+          adresDisKapiId={value?.adresDisKapiId}
+          adresIcKapiId={value?.adresIcKapiId}
+          rows={adresRows}
           placeholder={resolvedPlaceholder}
           disabled={disabled}
           readOnly={readOnly}
+          hasError={Boolean(resolvedAdresError)}
         />
         <FieldError error={resolvedAdresError} />
       </div>
