@@ -15,11 +15,14 @@
 
 import React from 'react';
 import { BaseCard } from '@akalin/ui';
-import { Building2, Warehouse, Copy } from 'lucide-react';
+import { Building2, Warehouse, Copy, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import AdresLayer, { AdresLayerRef } from '../layer/AdresLayer';
 import AdresSeciciButton from '../button/AdresSeciciButton';
 import { AdresSeciciFormResult } from '../../pages/pageForSelect/AdresSeciciForm';
+import BasitInput from '../base/input/BasitInput';
+import BaseDropdownSecici from '../base/list/BaseDropdownSecici';
+import BaseButton from '../base/button/BaseButton';
 
 export interface DepoFormCardItem {
   id?: string | number | null;
@@ -66,6 +69,26 @@ export interface DepoFormCardProps {
    * "Adres Belirle" butonuna tıklandığında (alt sayfa veya modal için) callback
    */
   onAdresSeciciClick?: (item: DepoFormCardItem) => void;
+
+  /**
+   * Kart silinmek istendiğinde tetiklenir
+   */
+  onDelete?: (item: DepoFormCardItem) => void;
+
+  /**
+   * Kartın silinip silinemeyeceği (varsayılan: onDelete tanımlıysa true)
+   */
+  canDelete?: boolean;
+
+  /**
+   * Kart içinden lokasyon türü, kod ve ad bilgilerinin düzenlenmesine izin verir
+   */
+  allowEditMeta?: boolean;
+
+  /**
+   * Lokasyon türü, kod veya ad değiştiğinde tetiklenir
+   */
+  onItemChange?: (updatedItem: DepoFormCardItem) => void;
 
   /**
    * Kart için hata mesajı
@@ -129,6 +152,10 @@ const DepoFormCard = React.forwardRef<HTMLElement, DepoFormCardProps>(({
   onCopyBranchAddress,
   onAddressChange,
   onAdresSeciciClick,
+  onDelete,
+  canDelete = true,
+  allowEditMeta = false,
+  onItemChange,
   error,
   required = true,
   disabled = false,
@@ -232,8 +259,65 @@ const DepoFormCard = React.forwardRef<HTMLElement, DepoFormCardProps>(({
               onSave={handleAdresSeciciSave}
             />
           )}
+
+          {onDelete && canDelete && !readOnly && !disabled && (
+            <BaseButton
+              type="button"
+              variant="danger"
+              icon={<Trash2 size={15} />}
+              onClick={() => onDelete(item)}
+              title={t('sil', 'Sil')}
+            />
+          )}
         </div>
       </div>
+
+      {allowEditMeta && !readOnly && (
+        <div className="form-grid" style={{ marginBottom: '12px' }}>
+          <div className="form-field">
+            <label className="form-label">{t('lokasyon_turu', 'Tür')}</label>
+            <BaseDropdownSecici
+              value={isBranch ? 3 : 1}
+              disabled={disabled}
+              options={[
+                { id: 3, label: t('magaza_sube', 'Mağaza / Şube') },
+                { id: 1, label: t('depo', 'Depo') }
+              ]}
+              onChange={(val) => {
+                if (!onItemChange) return;
+                const nextTur = Number(val) === 3 ? 3 : 1;
+                onItemChange({ ...item, tur: nextTur });
+              }}
+            />
+          </div>
+
+          <div className="form-field">
+            <label className="form-label">{t('lokasyon_kodu', 'Kod')}</label>
+            <BasitInput
+              value={item.kod ?? item.kodu ?? ''}
+              disabled={disabled}
+              placeholder={isBranch ? 'SUB-01' : 'DEP-01'}
+              onChange={(e) => {
+                if (!onItemChange) return;
+                onItemChange({ ...item, kod: e.target.value, kodu: e.target.value });
+              }}
+            />
+          </div>
+
+          <div className="form-field">
+            <label className="form-label">{t('lokasyon_adi', 'Ad')}</label>
+            <BasitInput
+              value={item.ad ?? item.unvan ?? ''}
+              disabled={disabled}
+              placeholder={isBranch ? t('merkez_sube_bolumu', 'Merkez Şube') : t('merkez_depo_bolumu', 'Merkez Depo')}
+              onChange={(e) => {
+                if (!onItemChange) return;
+                onItemChange({ ...item, ad: e.target.value, unvan: e.target.value });
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       <AdresLayer
         ref={adresLayerRef}
