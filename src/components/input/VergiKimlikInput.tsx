@@ -8,7 +8,7 @@
  * - Geçerlilik durumunu sağ taraftaki onay/uyarı ikonları ve sayaç ile anlık olarak kullanıcıya görsel olarak bildirir.
  */
 
-import React, { useState, useEffect, forwardRef } from 'react';
+import React, { useState, useEffect, useRef, forwardRef } from 'react';
 import { Check, AlertCircle } from 'lucide-react';
 
 export type VergiKimlikTuru = 'VKN' | 'TCKN';
@@ -141,8 +141,10 @@ const VergiKimlikInput = forwardRef<HTMLInputElement, VergiKimlikInputProps>(({
     name,
     onFocus,
     onBlur,
+    onKeyDown,
     ...rest
 }, ref) => {
+    const selectRef = useRef<HTMLSelectElement>(null);
     const [selectedType, setSelectedType] = useState<VergiKimlikTuru>(() => {
         if (typeMode) return typeMode;
         const clean = String(value || '').replace(/\D/g, '');
@@ -230,6 +232,17 @@ const VergiKimlikInput = forwardRef<HTMLInputElement, VergiKimlikInputProps>(({
         if (onBlur) onBlur(e);
     };
 
+    const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Tab' && e.shiftKey && !disabled && !disableTypeSelect && selectRef.current) {
+            e.preventDefault();
+            selectRef.current.focus();
+            return;
+        }
+        if (onKeyDown) {
+            onKeyDown(e);
+        }
+    };
+
     const defaultPlaceholder = placeholder || (selectedType === 'VKN' ? '10 Haneli VKN' : '11 Haneli TCKN');
 
     return (
@@ -246,6 +259,8 @@ const VergiKimlikInput = forwardRef<HTMLInputElement, VergiKimlikInputProps>(({
             {/* Sol Pulldown Menü (VKN / TCKN Seçimi) */}
             <div className="vergi-kimlik-select-wrapper">
                 <select
+                    ref={selectRef}
+                    tabIndex={-1}
                     value={selectedType}
                     onChange={handleTypeSelectChange}
                     disabled={disabled || disableTypeSelect}
@@ -270,6 +285,7 @@ const VergiKimlikInput = forwardRef<HTMLInputElement, VergiKimlikInputProps>(({
                 onChange={handleInputChange}
                 onFocus={handleInputFocus}
                 onBlur={handleInputBlur}
+                onKeyDown={handleInputKeyDown}
                 placeholder={defaultPlaceholder}
                 maxLength={currentMax}
                 required={required}
