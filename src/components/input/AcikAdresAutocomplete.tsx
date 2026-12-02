@@ -18,7 +18,7 @@ import { MapPin, Loader2, Navigation, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 export interface AcikAdresSuggestionItem {
-  seviye: 'Mahalle' | 'CaddeSokak' | 'DisKapi' | 'IcKapi';
+  seviye: 'Il' | 'Ilce' | 'Mahalle' | 'CaddeSokak' | 'DisKapi' | 'IcKapi';
   id: number;
   ad: string;
   subtitle?: string;
@@ -33,6 +33,10 @@ export interface AcikAdresSuggestionItem {
 }
 
 export interface AcikAdresHierarchyPatch {
+  adresIlId?: number | null;
+  adresIlceId?: number | null;
+  ilAdi?: string | null;
+  ilceAdi?: string | null;
   adresKoyId?: number | null;
   adresMahalleId?: number | null;
   adresCaddeSokakId?: number | null;
@@ -107,6 +111,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const prevIlceIdRef = useRef<number | null>(null);
   const lastHydratedKeyRef = useRef<string>('');
 
+  const resolvedIlId = ilId ? Number(ilId) : null;
   const resolvedIlceId = ilceId ? Number(ilceId) : null;
   const resolvedMahalleId = adresMahalleId ? Number(adresMahalleId) : null;
   const resolvedCaddeId = adresCaddeSokakId ? Number(adresCaddeSokakId) : null;
@@ -264,6 +269,8 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   ]);
 
   const getActiveStepLabel = (): string => {
+    if (!resolvedIlId) return t('adres_seviye_il', 'İl Seçimi');
+    if (!resolvedIlceId) return t('adres_seviye_ilce', 'İlçe Seçimi');
     if (resolvedDisKapiId && !resolvedIcKapiId) return t('adres_seviye_ic_kapi', 'İç Kapı Seçimi');
     if (resolvedCaddeId && !resolvedDisKapiId) return t('adres_seviye_dis_kapi', 'Dış Kapı Seçimi');
     if (resolvedMahalleId && !resolvedCaddeId) return t('adres_seviye_cadde', 'Cadde / Sokak Seçimi');
@@ -280,6 +287,48 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     if (!onSelectHierarchy) {
       onChange(item.ad);
       setIsOpen(false);
+      return;
+    }
+
+    if (item.seviye === 'Il') {
+      lastHydratedKeyRef.current = '';
+      setSelectedChips([]);
+      setFreeText('');
+      onSelectHierarchy({
+        adresIlId: item.id,
+        ilAdi: item.ad,
+        adresIlceId: null,
+        ilceAdi: null,
+        adresKoyId: null,
+        adresMahalleId: null,
+        adresCaddeSokakId: null,
+        adresDisKapiId: null,
+        adresIcKapiId: null,
+        adres: ''
+      });
+      setIsOpen(keepOpen);
+      if (focusInput) textareaRef.current?.focus();
+      return;
+    }
+
+    if (item.seviye === 'Ilce') {
+      lastHydratedKeyRef.current = '';
+      setSelectedChips([]);
+      setFreeText('');
+      onSelectHierarchy({
+        adresIlId: resolvedIlId,
+        ilAdi: ilAdi || null,
+        adresIlceId: item.id,
+        ilceAdi: item.ad,
+        adresKoyId: null,
+        adresMahalleId: null,
+        adresCaddeSokakId: null,
+        adresDisKapiId: null,
+        adresIcKapiId: null,
+        adres: ''
+      });
+      setIsOpen(keepOpen);
+      if (focusInput) textareaRef.current?.focus();
       return;
     }
 
@@ -392,7 +441,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   ]);
 
   const fetchSuggestions = useCallback(async (searchText: string, autoMode = false) => {
-    if (!resolvedIlceId || disabled || readOnly) {
+    if (disabled || readOnly) {
       setSuggestions([]);
       return;
     }
@@ -404,6 +453,62 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       const normalizedQuery = (searchText || '')
         .replace(new RegExp(`[-/,\\s]*${ilceAdi || ''}[\\s/]*${ilAdi || ''}$`, 'i'), '')
         .trim();
+
+      // -2. İl seçili değilse -> İller (tam liste)
+      if (!resolvedIlId) {
+        const res = await axios.get('/api/AdresYonetimi/Iller');
+        if (seq !== fetchSeqRef.current) return;
+        const list = Array.isArray(res.data) ? res.data : [];
+        const sorted = [...list].sort((a: any, b: any) =>
+          String(a.gorunurAd || a.ad || '').localeCompare(String(b.gorunurAd || b.ad || ''), 'tr-TR')
+        );
+        const filtered = normalizedQuery
+          ? sorted.filter((item: any) =>
+              String(item.gorunurAd || item.ad || '').toLocaleLowerCase('tr-TR').includes(normalizedQuery.toLocaleLowerCase('tr-TR'))
+            )
+          : sorted;
+        const mapped: AcikAdresSuggestionItem[] = filtered.map((item: any) => ({
+          seviye: 'Il',
+          id: Number(item.id),
+          ad: item.gorunurAd || item.ad,
+          subtitle: t('il', 'İl')
+        }));
+        setSuggestions(mapped);
+        setActiveIndex(mapped.length > 0 ? 0 : -1);
+        return;
+      }
+
+      // -1. İl seçili, İlçe seçili değilse -> İlçeler (tam liste)
+      if (!resolvedIlceId) {
+        const res = await axios.get(`/api/AdresYonetimi/Ilceler/${resolvedIlId}`);
+        if (seq !== fetchSeqRef.current) return;
+        const list = Array.isArray(res.data) ? res.data : [];
+        const sorted = [...list].sort((a: any, b: any) =>
+          String(a.gorunurAd || a.ad || '').localeCompare(String(b.gorunurAd || b.ad || ''), 'tr-TR')
+        );
+        const filtered = normalizedQuery
+          ? sorted.filter((item: any) =>
+              String(item.gorunurAd || item.ad || '').toLocaleLowerCase('tr-TR').includes(normalizedQuery.toLocaleLowerCase('tr-TR'))
+            )
+          : sorted;
+        const mapped: AcikAdresSuggestionItem[] = filtered.map((item: any) => ({
+          seviye: 'Ilce',
+          id: Number(item.id),
+          ad: item.gorunurAd || item.ad,
+          subtitle: ilAdi || t('ilce', 'İlçe')
+        }));
+        if (!normalizedQuery && list.length === 1 && mapped.length === 1) {
+          const autoKey = `ilce:${resolvedIlId}`;
+          if (!autoSelectedKeysRef.current.has(autoKey)) {
+            autoSelectedKeysRef.current.add(autoKey);
+            applySelection(mapped[0], { keepOpen: !autoMode, focusInput: !autoMode });
+            return;
+          }
+        }
+        setSuggestions(mapped);
+        setActiveIndex(mapped.length > 0 ? 0 : -1);
+        return;
+      }
 
       // 0. İç kapı zaten seçiliyse adres hiyerarşisi tamamlanmıştır -> öneri açma
       if (resolvedIcKapiId) {
@@ -584,12 +689,12 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    const queryToUse = selectedChips.length > 0 ? freeText : value;
+    const queryToUse = !resolvedIlceId || selectedChips.length > 0 ? freeText : value;
     const timer = setTimeout(() => {
       fetchSuggestions(queryToUse, false);
     }, 180);
     return () => clearTimeout(timer);
-  }, [isOpen, value, freeText, selectedChips.length, fetchSuggestions]);
+  }, [isOpen, resolvedIlceId, value, freeText, selectedChips.length, fetchSuggestions]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -651,6 +756,44 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     };
   }, [isOpen, selectedChips.length]);
 
+  const handleRemoveLocationChip = (level: 'Il' | 'Ilce') => {
+    lastHydratedKeyRef.current = '';
+    setSelectedChips([]);
+    setFreeText('');
+
+    if (onSelectHierarchy) {
+      if (level === 'Il') {
+        onSelectHierarchy({
+          adresIlId: null,
+          ilAdi: null,
+          adresIlceId: null,
+          ilceAdi: null,
+          adresKoyId: null,
+          adresMahalleId: null,
+          adresCaddeSokakId: null,
+          adresDisKapiId: null,
+          adresIcKapiId: null,
+          adres: ''
+        });
+      } else {
+        onSelectHierarchy({
+          adresIlId: resolvedIlId,
+          ilAdi: ilAdi || null,
+          adresIlceId: null,
+          ilceAdi: null,
+          adresKoyId: null,
+          adresMahalleId: null,
+          adresCaddeSokakId: null,
+          adresDisKapiId: null,
+          adresIcKapiId: null,
+          adres: ''
+        });
+      }
+    }
+    setIsOpen(true);
+    textareaRef.current?.focus();
+  };
+
   const handleRemoveChip = (seviye: SelectedAddressChip['seviye']) => {
     const order: SelectedAddressChip['seviye'][] = ['Mahalle', 'CaddeSokak', 'DisKapi', 'IcKapi'];
     const targetIdx = order.indexOf(seviye);
@@ -697,6 +840,10 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
 
   const getItemLevelLabel = (seviye: AcikAdresSuggestionItem['seviye']): string => {
     switch (seviye) {
+      case 'Il':
+        return t('il', 'İl');
+      case 'Ilce':
+        return t('ilce', 'İlçe');
       case 'Mahalle':
         return t('mahalle', 'Mahalle');
       case 'CaddeSokak':
@@ -708,7 +855,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     }
   };
 
-  const textareaDisplayValue = selectedChips.length > 0 ? freeText : value;
+  const textareaDisplayValue = selectedChips.length > 0 ? freeText : (!resolvedIlceId && !value ? freeText : value);
   const hasLocationChips = Boolean((ilId && ilAdi) || (ilceId && ilceAdi));
   const hasAnyChip = hasLocationChips || selectedChips.length > 0;
 
@@ -723,11 +870,37 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
             {ilId && ilAdi && (
               <span className="acik-adres-chip">
                 <span>{ilAdi}</span>
+                {!disabled && !readOnly && (
+                  <button
+                    type="button"
+                    className="acik-adres-chip-remove"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      handleRemoveLocationChip('Il');
+                    }}
+                    aria-label={t('kaldir', 'Kaldır')}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
               </span>
             )}
             {ilceId && ilceAdi && (
               <span className="acik-adres-chip">
                 <span>{ilceAdi}</span>
+                {!disabled && !readOnly && (
+                  <button
+                    type="button"
+                    className="acik-adres-chip-remove"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      handleRemoveLocationChip('Ilce');
+                    }}
+                    aria-label={t('kaldir', 'Kaldır')}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
               </span>
             )}
             {selectedChips.map((chip) => (
@@ -758,7 +931,9 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           value={textareaDisplayValue}
           onChange={(e) => {
             const nextText = e.target.value;
-            if (selectedChips.length > 0) {
+            if (!resolvedIlceId) {
+              setFreeText(nextText);
+            } else if (selectedChips.length > 0) {
               setFreeText(nextText);
               onChange(buildCombinedAddress(selectedChips, nextText));
             } else {
@@ -779,7 +954,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                 onChange(nextText);
               }
             }
-            if (resolvedIlceId && !resolvedIcKapiId && !isOpen) setIsOpen(true);
+            if (!resolvedIcKapiId && !isOpen) setIsOpen(true);
           }}
           onMouseDown={() => {
             suppressWindowFocusRef.current = false;
@@ -789,18 +964,26 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
               suppressWindowFocusRef.current = false;
               return;
             }
-            if (resolvedIlceId && !resolvedIcKapiId && !disabled && !readOnly) {
+            if (!resolvedIcKapiId && !disabled && !readOnly) {
               setIsOpen(true);
             }
           }}
           onKeyDown={handleKeyDown}
-          placeholder={selectedChips.length > 0 ? t('acik_adres_devam_placeholder', 'Sokak, kapı no veya ek tarif yazın...') : placeholder}
+          placeholder={
+            !resolvedIlId
+              ? t('acik_adres_il_placeholder', 'İl seçin veya yazın...')
+              : !resolvedIlceId
+                ? t('acik_adres_ilce_placeholder', 'İlçe seçin veya yazın...')
+                : selectedChips.length > 0
+                  ? t('acik_adres_devam_placeholder', 'Sokak, kapı no veya ek tarif yazın...')
+                  : placeholder
+          }
           disabled={disabled}
           readOnly={readOnly}
         />
       </div>
 
-      {isOpen && resolvedIlceId && !disabled && !readOnly && (loading || suggestions.length > 0) && dropdownPos &&
+      {isOpen && !resolvedIcKapiId && !disabled && !readOnly && (loading || suggestions.length > 0) && dropdownPos &&
         createPortal(
           <div
             ref={dropdownRef}

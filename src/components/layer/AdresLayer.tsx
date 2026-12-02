@@ -505,6 +505,32 @@ const AdresLayer = React.forwardRef<AdresLayerRef, AdresLayerProps>(({
   };
 
   const handleAutocompleteHierarchy = (patch: AcikAdresHierarchyPatch) => {
+    const nextIlId = patch.adresIlId !== undefined ? patch.adresIlId : currentIlId;
+    const nextIlceId = patch.adresIlceId !== undefined ? patch.adresIlceId : currentIlceId;
+
+    if (patch.adresIlId !== undefined && patch.adresIlId !== currentIlId) {
+      if (patch.adresIlId) {
+        fetchIlcelerCached(patch.adresIlId).then(data => {
+          setIlceler(data);
+        });
+      } else {
+        setIlceler([]);
+      }
+      if (onIlChange) {
+        const matchingIl = patch.adresIlId
+          ? iller.find(i => Number(i.id) === Number(patch.adresIlId)) || null
+          : null;
+        onIlChange(patch.adresIlId, matchingIl);
+      }
+    }
+
+    if (patch.adresIlceId !== undefined && patch.adresIlceId !== currentIlceId && onIlceChange) {
+      const matchingIlce = patch.adresIlceId
+        ? ilceler.find(i => Number(i.id) === Number(patch.adresIlceId)) || null
+        : null;
+      onIlceChange(patch.adresIlceId, matchingIlce);
+    }
+
     if (onAdresChange) {
       onAdresChange(patch.adres);
     }
@@ -514,11 +540,17 @@ const AdresLayer = React.forwardRef<AdresLayerRef, AdresLayerProps>(({
         ...(value || {}),
         adres: patch.adres,
         acikAdres: patch.adres,
-        adresKoyId: patch.adresKoyId ?? value?.adresKoyId ?? null,
-        adresMahalleId: patch.adresMahalleId ?? value?.adresMahalleId ?? null,
-        adresCaddeSokakId: patch.adresCaddeSokakId ?? null,
-        adresDisKapiId: patch.adresDisKapiId ?? null,
-        adresIcKapiId: patch.adresIcKapiId ?? null
+        adresIlId: nextIlId ?? null,
+        ilId: nextIlId ?? null,
+        adresIlceId: nextIlceId ?? null,
+        ilceId: nextIlceId ?? null,
+        ilAdi: patch.ilAdi !== undefined ? patch.ilAdi : value?.ilAdi,
+        ilceAdi: patch.ilceAdi !== undefined ? patch.ilceAdi : value?.ilceAdi,
+        adresKoyId: patch.adresKoyId !== undefined ? patch.adresKoyId : (value?.adresKoyId ?? null),
+        adresMahalleId: patch.adresMahalleId !== undefined ? patch.adresMahalleId : (value?.adresMahalleId ?? null),
+        adresCaddeSokakId: patch.adresCaddeSokakId !== undefined ? patch.adresCaddeSokakId : null,
+        adresDisKapiId: patch.adresDisKapiId !== undefined ? patch.adresDisKapiId : null,
+        adresIcKapiId: patch.adresIcKapiId !== undefined ? patch.adresIcKapiId : null
       });
     }
   };
