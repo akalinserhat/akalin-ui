@@ -15,7 +15,7 @@
  *    aynı ActionMenu dropdown'ı içerisinden sunulur.
  */
 
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useId } from 'react';
 import { useLocation } from 'react-router-dom';
 import BasePage, { BasePageProps } from './BasePage';
 import TabLayout from '../../components/tab/TabLayout';
@@ -98,7 +98,17 @@ const BaseCardPage: React.FC<BaseCardPageProps> = ({
   const [isMac, setIsMac] = useState(false);
   const effectiveType = cardType || documentType || 'CariKart';
 
-  const { setHeaderBreadcrumbOptions } = useHeaderApi() || {};
+  const searchHideId = useId();
+  const { setHeaderBreadcrumbOptions, setGlobalSearchHidden } = useHeaderApi() || {};
+
+  useEffect(() => {
+    if (!setGlobalSearchHidden) return;
+    const isCardOpen = restBasePageProps.isOpen !== false;
+    setGlobalSearchHidden(searchHideId, isCardOpen);
+    return () => {
+      setGlobalSearchHidden(searchHideId, false);
+    };
+  }, [searchHideId, restBasePageProps.isOpen, setGlobalSearchHidden]);
 
   // Breadcrumb'da başlığı (recordTitle / title / pageTitle) otomatik senkronize et
   const effectiveRecordTitle = useMemo(() => {

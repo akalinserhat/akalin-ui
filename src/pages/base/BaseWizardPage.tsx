@@ -57,7 +57,8 @@ import React, {
     useEffect,
     useRef,
     useCallback,
-    useMemo
+    useMemo,
+    useId
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import BaseCardPageHeader, { BaseCardPageHeaderProps } from '../../components/card/BaseCardPageHeader';
@@ -684,7 +685,17 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
         }
     }, [clearStepFromStorage, onClose, isCancelling, isFinishing]);
 
-    const { setHeader, clearHeader, setHeaderBreadcrumbOptions } = useHeaderApi() || {};
+    const searchHideId = useId();
+    const { setHeader, clearHeader, setHeaderBreadcrumbOptions, setGlobalSearchHidden } = useHeaderApi() || {};
+
+    useEffect(() => {
+        if (!setGlobalSearchHidden) return;
+        const isWizardOpen = isOpen !== false;
+        setGlobalSearchHidden(searchHideId, isWizardOpen);
+        return () => {
+            setGlobalSearchHidden(searchHideId, false);
+        };
+    }, [searchHideId, isOpen, setGlobalSearchHidden]);
     const headerIdRef = useRef(`base-wizard-back-${Math.random().toString(36).substr(2, 9)}`);
 
     // Breadcrumb başlığını (recordTitle / title / pageTitle) otomatik senkronize et

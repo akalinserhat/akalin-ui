@@ -49,6 +49,10 @@ export interface HeaderContextType {
     documentBackInterceptor: DocumentBackInterceptor | null;
     /** Geri dönüş interceptor fonksiyonunu tanımlayan setter */
     setDocumentBackInterceptor: (fn: DocumentBackInterceptor | null) => void;
+    /** GlobalSearch bileşeninin gizlenip gizlenmeyeceği */
+    isGlobalSearchHidden: boolean;
+    /** Belirli bir sayfa/bileşen kimliği için GlobalSearch görünürlüğünü kontrol eder */
+    setGlobalSearchHidden: (id: string, hidden: boolean) => void;
 }
 
 /**
@@ -70,6 +74,10 @@ export interface HeaderApiContextType {
     documentBackInterceptor: DocumentBackInterceptor | null;
     /** Geri dönüş interceptor fonksiyonunu tanımlayan setter */
     setDocumentBackInterceptor: (fn: DocumentBackInterceptor | null) => void;
+    /** GlobalSearch bileşeninin gizlenip gizlenmeyeceği */
+    isGlobalSearchHidden: boolean;
+    /** Belirli bir sayfa/bileşen kimliği için GlobalSearch görünürlüğünü kontrol eder */
+    setGlobalSearchHidden: (id: string, hidden: boolean) => void;
 }
 
 const defaultHeaderContext: HeaderContextType = {
@@ -82,7 +90,9 @@ const defaultHeaderContext: HeaderContextType = {
     isDocumentDirty: false,
     setIsDocumentDirty: () => { },
     documentBackInterceptor: null,
-    setDocumentBackInterceptor: () => { }
+    setDocumentBackInterceptor: () => { },
+    isGlobalSearchHidden: false,
+    setGlobalSearchHidden: () => { }
 };
 
 const defaultHeaderApiContext: HeaderApiContextType = {
@@ -92,7 +102,8 @@ const defaultHeaderApiContext: HeaderApiContextType = {
     isDocumentDirty: false,
     setIsDocumentDirty: () => { },
     documentBackInterceptor: null,
-    setDocumentBackInterceptor: () => { }
+    setDocumentBackInterceptor: () => { },
+    setGlobalSearchHidden: () => { }
 };
 
 const HeaderContext = createSingletonContext<HeaderContextType>(
@@ -138,6 +149,19 @@ export const HeaderProvider = ({ children }: { children: React.ReactNode }) => {
 
     const [documentBackInterceptor, setDocumentBackInterceptorState] = useState<DocumentBackInterceptor | null>(null);
     const interceptorRef = useRef<DocumentBackInterceptor | null>(null);
+    const hiddenSearchIdsRef = useRef<Set<string>>(new Set());
+    const [isGlobalSearchHidden, setIsGlobalSearchHidden] = useState<boolean>(false);
+
+    const setGlobalSearchHidden = useCallback((id: string, hidden: boolean) => {
+        if (!id) return;
+        const set = hiddenSearchIdsRef.current;
+        if (hidden) {
+            set.add(id);
+        } else {
+            set.delete(id);
+        }
+        setIsGlobalSearchHidden(set.size > 0);
+    }, []);
 
     const setDocumentBackInterceptor = useCallback((fn: DocumentBackInterceptor | null) => {
         interceptorRef.current = fn;
@@ -154,8 +178,10 @@ export const HeaderProvider = ({ children }: { children: React.ReactNode }) => {
         isDocumentDirty,
         setIsDocumentDirty,
         documentBackInterceptor,
-        setDocumentBackInterceptor
-    }), [headerContent, setHeaderContent, setHeader, clearHeader, headerBreadcrumbOptions, setHeaderBreadcrumbOptions, isDocumentDirty, setIsDocumentDirty, documentBackInterceptor, setDocumentBackInterceptor]);
+        setDocumentBackInterceptor,
+        isGlobalSearchHidden,
+        setGlobalSearchHidden
+    }), [headerContent, setHeaderContent, setHeader, clearHeader, headerBreadcrumbOptions, setHeaderBreadcrumbOptions, isDocumentDirty, setIsDocumentDirty, documentBackInterceptor, setDocumentBackInterceptor, isGlobalSearchHidden, setGlobalSearchHidden]);
 
     const apiValue = useMemo(() => ({
         setHeader,
@@ -164,8 +190,9 @@ export const HeaderProvider = ({ children }: { children: React.ReactNode }) => {
         isDocumentDirty,
         setIsDocumentDirty,
         documentBackInterceptor,
-        setDocumentBackInterceptor
-    }), [setHeader, clearHeader, setHeaderBreadcrumbOptions, isDocumentDirty, setIsDocumentDirty, documentBackInterceptor, setDocumentBackInterceptor]);
+        setDocumentBackInterceptor,
+        setGlobalSearchHidden
+    }), [setHeader, clearHeader, setHeaderBreadcrumbOptions, isDocumentDirty, setIsDocumentDirty, documentBackInterceptor, setDocumentBackInterceptor, setGlobalSearchHidden]);
 
     return (
         <HeaderContext.Provider value={value}>
