@@ -185,12 +185,13 @@ const DepoFormCard = React.forwardRef<HTMLElement, DepoFormCardProps>(({
   const handleAdresSeciciSave = (result: AdresSeciciFormResult) => {
     const newIlId = result.ids.adresIlId ? Number(result.ids.adresIlId) : null;
     const newIlceId = result.ids.adresIlceId ? Number(result.ids.adresIlceId) : null;
+    const nextAcikAdres = result.acikAdres !== undefined ? result.acikAdres : (result.formattedAdres || item?.adres || '');
 
     if (onAddressChange) {
       onAddressChange({
         ...(item || {}),
-        adres: result.formattedAdres || item?.adres || '',
-        acikAdres: result.formattedAdres || item?.adres || '',
+        adres: nextAcikAdres,
+        acikAdres: nextAcikAdres,
         adresIlId: newIlId,
         ilId: newIlId,
         adresIlceId: newIlceId,

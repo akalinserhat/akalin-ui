@@ -18,7 +18,6 @@ import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { MapPin, Loader2, Navigation } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { formatAdres } from '../../utils/adresFormatter';
 
 export interface AcikAdresSuggestionItem {
   seviye: 'Mahalle' | 'CaddeSokak' | 'DisKapi' | 'IcKapi';
@@ -303,14 +302,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
 
     if (item.seviye === 'Mahalle') {
       const streetPart = item.ad;
-      const formatted = formatAdres({ ilAdi: ilAdi || '', ilceAdi: ilceAdi || '', acikAdres: streetPart });
       onSelectHierarchy({
         adresKoyId: item.koyId ?? (adresKoyId ? Number(adresKoyId) : null),
         adresMahalleId: item.id,
         adresCaddeSokakId: null,
         adresDisKapiId: null,
         adresIcKapiId: null,
-        adres: formatted
+        adres: streetPart
       });
       setIsOpen(true);
       textareaRef.current?.focus();
@@ -320,14 +318,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     if (item.seviye === 'CaddeSokak') {
       const mAdi = item.mahalleAdi && item.mahalleAdi.toLocaleLowerCase('tr-TR') !== 'merkez' ? item.mahalleAdi : '';
       const streetPart = [mAdi, item.ad].filter(Boolean).join(' ').trim();
-      const formatted = formatAdres({ ilAdi: ilAdi || '', ilceAdi: ilceAdi || '', acikAdres: streetPart });
       onSelectHierarchy({
         adresKoyId: item.koyId ?? (adresKoyId ? Number(adresKoyId) : null),
         adresMahalleId: item.mahalleId ?? resolvedMahalleId ?? null,
         adresCaddeSokakId: item.id,
         adresDisKapiId: null,
         adresIcKapiId: null,
-        adres: formatted
+        adres: streetPart
       });
       setIsOpen(true);
       textareaRef.current?.focus();
@@ -337,14 +334,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     if (item.seviye === 'DisKapi') {
       const cleanBase = baseStreet.replace(/\s*No:\s*[^\s]+/gi, '').trim();
       const streetPart = [cleanBase, `No: ${item.ad}`].filter(Boolean).join(' ').trim();
-      const formatted = formatAdres({ ilAdi: ilAdi || '', ilceAdi: ilceAdi || '', acikAdres: streetPart });
       onSelectHierarchy({
         adresKoyId: adresKoyId ? Number(adresKoyId) : null,
         adresMahalleId: resolvedMahalleId ?? null,
         adresCaddeSokakId: resolvedCaddeId ?? null,
         adresDisKapiId: item.id,
         adresIcKapiId: null,
-        adres: formatted
+        adres: streetPart
       });
       setIsOpen(true);
       textareaRef.current?.focus();
@@ -354,14 +350,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     if (item.seviye === 'IcKapi') {
       const isYok = item.ad.toLocaleLowerCase('tr-TR').includes('yok');
       const streetPart = isYok ? baseStreet : [baseStreet, `Daire: ${item.ad}`].filter(Boolean).join(' ').trim();
-      const formatted = formatAdres({ ilAdi: ilAdi || '', ilceAdi: ilceAdi || '', acikAdres: streetPart });
       onSelectHierarchy({
         adresKoyId: adresKoyId ? Number(adresKoyId) : null,
         adresMahalleId: resolvedMahalleId ?? null,
         adresCaddeSokakId: resolvedCaddeId ?? null,
         adresDisKapiId: resolvedDisKapiId ?? null,
         adresIcKapiId: item.id,
-        adres: formatted
+        adres: streetPart
       });
       setIsOpen(false);
     }

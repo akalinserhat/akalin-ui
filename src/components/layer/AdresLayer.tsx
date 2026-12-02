@@ -530,6 +530,7 @@ const AdresLayer = React.forwardRef<AdresLayerRef, AdresLayerProps>(({
   const handleAdresSeciciSave = (result: AdresSeciciFormResult) => {
     const newIlId = result.ids.adresIlId ? Number(result.ids.adresIlId) : null;
     const newIlceId = result.ids.adresIlceId ? Number(result.ids.adresIlceId) : null;
+    const nextAcikAdres = result.acikAdres !== undefined ? result.acikAdres : (result.formattedAdres || value?.adres || '');
 
     // İlçeler listesini hazırla
     if (newIlId) {
@@ -541,8 +542,8 @@ const AdresLayer = React.forwardRef<AdresLayerRef, AdresLayerProps>(({
     if (onChange) {
       const nextValue: AdresLayerValue = {
         ...(value || {}),
-        adres: result.formattedAdres || value?.adres || '',
-        acikAdres: result.formattedAdres || value?.adres || '',
+        adres: nextAcikAdres,
+        acikAdres: nextAcikAdres,
         adresIlId: newIlId,
         ilId: newIlId,
         adresIlceId: newIlceId,
@@ -569,7 +570,7 @@ const AdresLayer = React.forwardRef<AdresLayerRef, AdresLayerProps>(({
     }
 
     if (onAdresChange) {
-      onAdresChange(result.formattedAdres || '');
+      onAdresChange(nextAcikAdres);
     }
   };
 

@@ -39,6 +39,7 @@ export interface AdresSeciciFormResult {
     [key: string]: any;
   };
   formattedAdres: string;
+  acikAdres?: string;
   parts: {
     il: string;
     ilce: string;
@@ -481,6 +482,7 @@ const AdresSeciciForm: React.FC<AdresSeciciFormProps> = ({
     onSave({
       ids: ids as any,
       formattedAdres,
+      acikAdres: streetPart,
       parts: { il, ilce, koy, mahalle, cadde, disKapi, icKapi }
     });
     if (inModal && onClose) {
