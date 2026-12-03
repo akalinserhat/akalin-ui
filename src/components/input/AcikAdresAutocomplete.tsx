@@ -14,7 +14,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import axios from 'axios';
-import { MapPin, Loader2, Navigation, X } from 'lucide-react';
+import { MapPin, Loader2, Navigation, X, Pencil, Eye } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 export interface AcikAdresSuggestionItem {
@@ -106,6 +106,9 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const [selectedChips, setSelectedChips] = useState<SelectedAddressChip[]>([]);
   const [freeText, setFreeText] = useState('');
   const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [internalMode, setInternalMode] = useState<'edit' | 'view'>(() =>
+    readOnly || Boolean(adresIcKapiId) ? 'view' : 'edit'
+  );
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputBoxRef = useRef<HTMLDivElement>(null);
@@ -445,6 +448,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         adres: buildCombinedAddress(nextChips, '')
       });
       setIsOpen(false);
+      setInternalMode('view');
     }
   }, [
     onSelectHierarchy,
@@ -538,6 +542,12 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         const res = await axios.get(`/api/AdresYonetimi/IcKapilar/${resolvedDisKapiId}`);
         if (seq !== fetchSeqRef.current) return;
         const list = Array.isArray(res.data) ? res.data : [];
+        if (list.length === 0) {
+          setSuggestions([]);
+          setIsOpen(false);
+          setInternalMode('view');
+          return;
+        }
         const sorted = [...list].sort((a: any, b: any) =>
           String(a.gorunurAd || a.ad || '').localeCompare(String(b.gorunurAd || b.ad || ''), 'tr-TR', { numeric: true })
         );
@@ -571,6 +581,12 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         const res = await axios.get(`/api/AdresYonetimi/DisKapilar/${resolvedCaddeId}`);
         if (seq !== fetchSeqRef.current) return;
         const list = Array.isArray(res.data) ? res.data : [];
+        if (list.length === 0) {
+          setSuggestions([]);
+          setIsOpen(false);
+          setInternalMode('view');
+          return;
+        }
         const sorted = [...list].sort((a: any, b: any) =>
           String(a.gorunurAd || a.ad || '').localeCompare(String(b.gorunurAd || b.ad || ''), 'tr-TR', { numeric: true })
         );
@@ -871,7 +887,22 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     }
   };
 
-  const effectiveMode: 'edit' | 'view' = displayMode ?? (readOnly ? 'view' : 'edit');
+  const effectiveMode: 'edit' | 'view' = readOnly ? 'view' : (displayMode ?? internalMode);
+  const canToggleMode = !displayMode && !disabled && !readOnly;
+
+  const handleSwitchToEdit = () => {
+    if (!canToggleMode) return;
+    setInternalMode('edit');
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+    });
+  };
+
+  const handleSwitchToView = () => {
+    if (!canToggleMode) return;
+    setIsOpen(false);
+    setInternalMode('view');
+  };
 
   const toTurkishTitleCase = (raw?: string | null): string => {
     const trimmed = (raw || '').trim();
@@ -908,11 +939,29 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   if (effectiveMode === 'view') {
     const friendlyText = formatUserFriendlyAddress();
     return (
-      <div className={`acik-adres-view-box ${!friendlyText ? 'is-empty' : ''} ${className}`}>
+      <div
+        className={`acik-adres-view-box ${!friendlyText ? 'is-empty' : ''} ${canToggleMode ? 'is-interactive' : ''} ${hasError ? 'is-invalid' : ''} ${className}`}
+        onClick={canToggleMode ? handleSwitchToEdit : undefined}
+        title={canToggleMode ? t('adresi_duzenle', 'Adresi düzenle') : undefined}
+      >
         <MapPin size={16} className="acik-adres-view-icon" />
         <span className="acik-adres-view-text">
           {friendlyText || t('adres_belirtilmemis', 'Adres belirtilmemiş')}
         </span>
+        {canToggleMode && (
+          <button
+            type="button"
+            className="acik-adres-mode-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleSwitchToEdit();
+            }}
+            title={t('adresi_duzenle', 'Adresi düzenle')}
+            aria-label={t('adresi_duzenle', 'Adresi düzenle')}
+          >
+            <Pencil size={13} />
+          </button>
+        )}
       </div>
     );
   }
@@ -920,6 +969,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const textareaDisplayValue = selectedChips.length > 0 ? freeText : (!resolvedIlceId && !value ? freeText : value);
   const hasLocationChips = Boolean((ilId && ilAdi) || (ilceId && ilceAdi));
   const hasAnyChip = hasLocationChips || selectedChips.length > 0;
+  const hasAnyContent = Boolean((value || '').trim() || hasAnyChip);
 
   return (
     <div ref={wrapperRef} className={`acik-adres-autocomplete ${className}`}>
@@ -927,63 +977,94 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         ref={inputBoxRef}
         className={`acik-adres-input-box ${hasError ? 'is-invalid' : ''} ${disabled ? 'is-disabled' : ''}`}
       >
-        {hasAnyChip && (
-          <div className="acik-adres-chips">
-            {ilId && ilAdi && (
-              <span className="acik-adres-chip">
-                <span>{ilAdi}</span>
-                {!disabled && !readOnly && (
-                  <button
-                    type="button"
-                    className="acik-adres-chip-remove"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      handleRemoveLocationChip('Il');
-                    }}
-                    aria-label={t('kaldir', 'Kaldır')}
-                  >
-                    <X size={12} />
-                  </button>
-                )}
-              </span>
+        {hasAnyChip ? (
+          <div className="acik-adres-input-top">
+            <div className="acik-adres-chips">
+              {ilId && ilAdi && (
+                <span className="acik-adres-chip">
+                  <span>{ilAdi}</span>
+                  {!disabled && !readOnly && (
+                    <button
+                      type="button"
+                      className="acik-adres-chip-remove"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleRemoveLocationChip('Il');
+                      }}
+                      aria-label={t('kaldir', 'Kaldır')}
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </span>
+              )}
+              {ilceId && ilceAdi && (
+                <span className="acik-adres-chip">
+                  <span>{ilceAdi}</span>
+                  {!disabled && !readOnly && (
+                    <button
+                      type="button"
+                      className="acik-adres-chip-remove"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleRemoveLocationChip('Ilce');
+                      }}
+                      aria-label={t('kaldir', 'Kaldır')}
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </span>
+              )}
+              {selectedChips.map((chip) => (
+                <span key={`${chip.seviye}-${chip.id}`} className="acik-adres-chip">
+                  <span>{chip.label}</span>
+                  {!disabled && !readOnly && (
+                    <button
+                      type="button"
+                      className="acik-adres-chip-remove"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleRemoveChip(chip.seviye);
+                      }}
+                      aria-label={t('kaldir', 'Kaldır')}
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+            {canToggleMode && hasAnyContent && (
+              <button
+                type="button"
+                className="acik-adres-mode-btn"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  handleSwitchToView();
+                }}
+                title={t('kullanici_dostu_gorunum', 'Kullanıcı dostu görünüm')}
+                aria-label={t('kullanici_dostu_gorunum', 'Kullanıcı dostu görünüm')}
+              >
+                <Eye size={14} />
+              </button>
             )}
-            {ilceId && ilceAdi && (
-              <span className="acik-adres-chip">
-                <span>{ilceAdi}</span>
-                {!disabled && !readOnly && (
-                  <button
-                    type="button"
-                    className="acik-adres-chip-remove"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      handleRemoveLocationChip('Ilce');
-                    }}
-                    aria-label={t('kaldir', 'Kaldır')}
-                  >
-                    <X size={12} />
-                  </button>
-                )}
-              </span>
-            )}
-            {selectedChips.map((chip) => (
-              <span key={`${chip.seviye}-${chip.id}`} className="acik-adres-chip">
-                <span>{chip.label}</span>
-                {!disabled && !readOnly && (
-                  <button
-                    type="button"
-                    className="acik-adres-chip-remove"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      handleRemoveChip(chip.seviye);
-                    }}
-                    aria-label={t('kaldir', 'Kaldır')}
-                  >
-                    <X size={12} />
-                  </button>
-                )}
-              </span>
-            ))}
           </div>
+        ) : (
+          canToggleMode && hasAnyContent && (
+            <button
+              type="button"
+              className="acik-adres-mode-btn is-floating"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                handleSwitchToView();
+              }}
+              title={t('kullanici_dostu_gorunum', 'Kullanıcı dostu görünüm')}
+              aria-label={t('kullanici_dostu_gorunum', 'Kullanıcı dostu görünüm')}
+            >
+              <Eye size={14} />
+            </button>
+          )
         )}
 
         <textarea
