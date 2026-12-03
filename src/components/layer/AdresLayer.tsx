@@ -229,6 +229,11 @@ export interface AdresLayerProps {
   disabled?: boolean;
 
   /**
+   * Açık adres bileşeni görünüm modu ('edit': chip'li düzenleme, 'view': kullanıcı dostu metin gösterimi)
+   */
+  displayMode?: 'edit' | 'view';
+
+  /**
    * Salt okunur olup olmadığı
    */
   readOnly?: boolean;
@@ -736,6 +741,7 @@ const AdresLayer = React.forwardRef<AdresLayerRef, AdresLayerProps>(({
           disabled={disabled}
           readOnly={readOnly}
           hasError={Boolean(resolvedAdresError)}
+          displayMode={props.displayMode}
         />
         <FieldError error={resolvedAdresError} />
       </div>

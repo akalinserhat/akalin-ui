@@ -70,6 +70,11 @@ export interface AcikAdresAutocompleteProps {
   readOnly?: boolean;
   hasError?: boolean;
   className?: string;
+  /**
+   * 'edit': Chip'li düzenleme ve yazma modu (varsayılan)
+   * 'view': Kullanıcı dostu tek metin gösterim modu (ör. "Çarşı Mahallesi Türk Ocağı Cd. No: 25 Kandıra / Kocaeli")
+   */
+  displayMode?: 'edit' | 'view';
 }
 
 const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
@@ -90,7 +95,8 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   disabled = false,
   readOnly = false,
   hasError = false,
-  className = ''
+  className = '',
+  displayMode
 }) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -864,6 +870,52 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         return t('ic_kapi', 'İç Kapı');
     }
   };
+
+  const effectiveMode: 'edit' | 'view' = displayMode ?? (readOnly ? 'view' : 'edit');
+
+  const toTurkishTitleCase = (raw?: string | null): string => {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return '';
+    return trimmed
+      .toLocaleLowerCase('tr-TR')
+      .split(/\s+/)
+      .map((w) => (w ? w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1) : ''))
+      .join(' ');
+  };
+
+  const formatUserFriendlyAddress = (): string => {
+    const base = (value || '').trim();
+    const ilceFormatted = toTurkishTitleCase(ilceAdi);
+    const ilFormatted = toTurkishTitleCase(ilAdi);
+    const locSuffix = [ilceFormatted, ilFormatted].filter(Boolean).join(' / ');
+
+    if (!base) {
+      return locSuffix;
+    }
+
+    if (locSuffix) {
+      const lowerBase = base.toLocaleLowerCase('tr-TR');
+      const lowerSuffix = locSuffix.toLocaleLowerCase('tr-TR');
+      if (lowerBase.includes(lowerSuffix)) {
+        return base;
+      }
+      return `${base} ${locSuffix}`;
+    }
+
+    return base;
+  };
+
+  if (effectiveMode === 'view') {
+    const friendlyText = formatUserFriendlyAddress();
+    return (
+      <div className={`acik-adres-view-box ${!friendlyText ? 'is-empty' : ''} ${className}`}>
+        <MapPin size={16} className="acik-adres-view-icon" />
+        <span className="acik-adres-view-text">
+          {friendlyText || t('adres_belirtilmemis', 'Adres belirtilmemiş')}
+        </span>
+      </div>
+    );
+  }
 
   const textareaDisplayValue = selectedChips.length > 0 ? freeText : (!resolvedIlceId && !value ? freeText : value);
   const hasLocationChips = Boolean((ilId && ilAdi) || (ilceId && ilceAdi));
