@@ -261,7 +261,7 @@ export { default as DepoBelgeSecici, type DepoBelgeSeciciProps } from './compone
 export { default as AdresSeciciForm, type AdresSeciciFormProps, type AdresSeciciFormResult, AdresSeciciModal, type AdresSeciciModalProps, type AdresSeciciModalResult } from './pages/pageForSelect/AdresSeciciForm';
 export { default as CariAdresSecici, CariAdresSeciciModal, type CariAdresSeciciProps, type CariAdresSeciciModalProps, type CariAdresItem } from './pages/pageForSelect/CariAdresSecici';
 export { default as ParaBirimiSeciciModal, type ParaBirimiSeciciModalProps } from './pages/pageForSelect/ParaBirimiSeciciModal';
-export { default as AdresInput, type AdresInputProps, type AdresValue } from './components/input/AdresInput';
+export { default as AcikAdresAutocomplete, type AcikAdresAutocompleteProps, type AcikAdresHierarchyPatch, type AcikAdresSuggestionItem, type AdresValue } from './components/input/AcikAdresAutocomplete';
 export { default as VergiKimlikInput, default as VergiNoInput, type VergiKimlikInputProps, type VergiKimlikTuru, validateVKN, validateTCKN, validateVergiKimlik } from './components/input/VergiKimlikInput';
 export { default as BelgeListInput, type BelgeListInputProps, type BelgeItem } from './components/customs/input/BelgeListInput';
 export {
@@ -279,7 +279,6 @@ export {
   type DosyaTuruSeciciProps,
   type DosyaTipiSeciciProps,
 } from './components/customs/select/DosyaTipiFiltresiSecici';
-export { default as AdresLayer, type AdresLayerProps, type AdresLayerValue, type AdresLayerErrors, type AdresItemOption, type AdresLayerRef } from './components/layer/AdresLayer';
 
 // 11. ERP & Domain Cards
 export { default as AdresCard, type AdresCardProps, type AdresItem } from './components/card/AdresCard';

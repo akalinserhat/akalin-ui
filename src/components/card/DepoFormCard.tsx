@@ -9,7 +9,7 @@
  * - Lokasyon türüne (Şube / Depo) göre dinamik ikon ve etiketleme
  * - Header sağ bölümünde konumlandırılmış "Adres Belirle" (AdresSeciciButton) eylemi
  * - "Merkez Şube Adresi ile Aynı Yap" hızlı kopyalama eylemi
- * - Dahili butonu gizlenmiş (hideAdresSeciciButton={true}), 2 sütunlu tam grid AdresLayer entegrasyonu
+ * - Tek başına AcikAdresAutocomplete entegrasyonu
  * - Sıfır inline CSS & tam i18n çoklu dil uyumu
  */
 
@@ -17,7 +17,7 @@ import React from 'react';
 import { BaseCard, BasitInput, BaseDropdownSecici, BaseButton } from '@akalin/ui';
 import { Building2, Warehouse, Copy, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import AdresLayer, { AdresLayerRef } from '../layer/AdresLayer';
+import AcikAdresAutocomplete, { AcikAdresHierarchyPatch } from '../input/AcikAdresAutocomplete';
 import AdresSeciciButton from '../button/AdresSeciciButton';
 import { AdresSeciciFormResult } from '../../pages/pageForSelect/AdresSeciciForm';
 
@@ -113,24 +113,9 @@ export interface DepoFormCardProps {
   hideHeaderAdresSeciciButton?: boolean;
 
   /**
-   * AdresLayer içindeki "Adres Belirle" butonunu gizleme seçeneği (varsayılan: true)
-   */
-  hideAdresSeciciButton?: boolean;
-
-  /**
    * Adres Seçici modalı için Breadcrumb
    */
   breadcrumb?: React.ReactNode;
-
-  /**
-   * AdresLayer ref bağlantısı
-   */
-  adresLayerRef?: React.Ref<AdresLayerRef>;
-
-  /**
-   * AdresLayer actionRef bağlantısı
-   */
-  adresActionRef?: React.RefObject<AdresLayerRef> | React.MutableRefObject<AdresLayerRef | null>;
 
   /**
    * Ekstra CSS sınıfları
@@ -163,10 +148,7 @@ const DepoFormCard = React.forwardRef<HTMLElement, DepoFormCardProps>(({
   disabled = false,
   readOnly = false,
   hideHeaderAdresSeciciButton = false,
-  hideAdresSeciciButton = true,
   breadcrumb,
-  adresLayerRef,
-  adresActionRef,
   className = '',
   variant = 'outlined',
   bare = false
@@ -319,18 +301,53 @@ const DepoFormCard = React.forwardRef<HTMLElement, DepoFormCardProps>(({
         </div>
       )}
 
-      <AdresLayer
-        ref={adresLayerRef}
-        actionRef={adresActionRef}
-        hideAdresSeciciButton={hideAdresSeciciButton}
-        value={item}
-        onAdresSeciciClick={onAdresSeciciClick ? () => onAdresSeciciClick(item) : undefined}
-        onChange={onAddressChange}
-        adresLabel={adresLabel}
+      <AcikAdresAutocomplete
+        value={item.adres || item.acikAdres || ''}
+        label={adresLabel}
         error={error}
         required={required}
         disabled={disabled}
         readOnly={readOnly}
+        ilId={item.adresIlId ?? item.ilId ?? null}
+        ilceId={item.adresIlceId ?? item.ilceId ?? null}
+        ilAdi={item.ilAdi ?? null}
+        ilceAdi={item.ilceAdi ?? null}
+        adresKoyId={item.adresKoyId ?? null}
+        adresMahalleId={item.adresMahalleId ?? null}
+        adresCaddeSokakId={item.adresCaddeSokakId ?? null}
+        adresDisKapiId={item.adresDisKapiId ?? null}
+        adresIcKapiId={item.adresIcKapiId ?? null}
+        rows={3}
+        onChange={(text) => {
+          if (onAddressChange) {
+            onAddressChange({
+              ...(item || {}),
+              adres: text,
+              acikAdres: text
+            });
+          }
+        }}
+        onSelectHierarchy={(patch: AcikAdresHierarchyPatch) => {
+          if (!onAddressChange) return;
+          const nextIlId = patch.adresIlId !== undefined ? patch.adresIlId : (item.adresIlId ?? item.ilId ?? null);
+          const nextIlceId = patch.adresIlceId !== undefined ? patch.adresIlceId : (item.adresIlceId ?? item.ilceId ?? null);
+          onAddressChange({
+            ...(item || {}),
+            adres: patch.adres,
+            acikAdres: patch.adres,
+            adresIlId: nextIlId,
+            ilId: nextIlId,
+            adresIlceId: nextIlceId,
+            ilceId: nextIlceId,
+            ilAdi: patch.ilAdi !== undefined ? patch.ilAdi : item.ilAdi,
+            ilceAdi: patch.ilceAdi !== undefined ? patch.ilceAdi : item.ilceAdi,
+            adresKoyId: patch.adresKoyId !== undefined ? patch.adresKoyId : (item.adresKoyId ?? null),
+            adresMahalleId: patch.adresMahalleId !== undefined ? patch.adresMahalleId : (item.adresMahalleId ?? null),
+            adresCaddeSokakId: patch.adresCaddeSokakId !== undefined ? patch.adresCaddeSokakId : null,
+            adresDisKapiId: patch.adresDisKapiId !== undefined ? patch.adresDisKapiId : null,
+            adresIcKapiId: patch.adresIcKapiId !== undefined ? patch.adresIcKapiId : null
+          });
+        }}
       />
     </>
   );

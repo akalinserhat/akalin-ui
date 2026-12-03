@@ -16,6 +16,22 @@ import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { MapPin, Loader2, Navigation, X, Pencil, Eye } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import FieldError from '../feedback/FieldError';
+
+export interface AdresValue {
+  adresIsmi?: string;
+  ilId?: number | null;
+  ilAdi?: string | null;
+  ilceId?: number | null;
+  ilceAdi?: string | null;
+  acikAdres?: string;
+  adres?: string;
+  adresKoyId?: number | null;
+  adresMahalleId?: number | null;
+  adresCaddeSokakId?: number | null;
+  adresDisKapiId?: number | null;
+  adresIcKapiId?: number | null;
+}
 
 export interface AcikAdresSuggestionItem {
   seviye: 'Il' | 'Ilce' | 'Mahalle' | 'CaddeSokak' | 'DisKapi' | 'IcKapi';
@@ -65,6 +81,9 @@ export interface AcikAdresAutocompleteProps {
   adresDisKapiId?: number | string | null;
   adresIcKapiId?: number | string | null;
   rows?: number;
+  label?: string;
+  error?: string;
+  required?: boolean;
   placeholder?: string;
   disabled?: boolean;
   readOnly?: boolean;
@@ -91,6 +110,9 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   adresDisKapiId,
   adresIcKapiId,
   rows = 2,
+  label,
+  error,
+  required = false,
   placeholder,
   disabled = false,
   readOnly = false,
@@ -936,32 +958,42 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     return base;
   };
 
+  const resolvedHasError = Boolean(hasError || error);
+
   if (effectiveMode === 'view') {
     const friendlyText = formatUserFriendlyAddress();
     return (
-      <div
-        className={`acik-adres-view-box ${!friendlyText ? 'is-empty' : ''} ${canToggleMode ? 'is-interactive' : ''} ${hasError ? 'is-invalid' : ''} ${className}`}
-        onClick={canToggleMode ? handleSwitchToEdit : undefined}
-        title={canToggleMode ? t('adresi_duzenle', 'Adresi düzenle') : undefined}
-      >
-        <MapPin size={16} className="acik-adres-view-icon" />
-        <span className="acik-adres-view-text">
-          {friendlyText || t('adres_belirtilmemis', 'Adres belirtilmemiş')}
-        </span>
-        {canToggleMode && (
-          <button
-            type="button"
-            className="acik-adres-mode-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleSwitchToEdit();
-            }}
-            title={t('adresi_duzenle', 'Adresi düzenle')}
-            aria-label={t('adresi_duzenle', 'Adresi düzenle')}
-          >
-            <Pencil size={13} />
-          </button>
+      <div className={`acik-adres-field-wrap ${className}`}>
+        {label && (
+          <label className="form-label">
+            {label} {required && <span className="required-mark">*</span>}
+          </label>
         )}
+        <div
+          className={`acik-adres-view-box ${!friendlyText ? 'is-empty' : ''} ${canToggleMode ? 'is-interactive' : ''} ${resolvedHasError ? 'is-invalid' : ''}`}
+          onClick={canToggleMode ? handleSwitchToEdit : undefined}
+          title={canToggleMode ? t('adresi_duzenle', 'Adresi düzenle') : undefined}
+        >
+          <MapPin size={16} className="acik-adres-view-icon" />
+          <span className="acik-adres-view-text">
+            {friendlyText || t('adres_belirtilmemis', 'Adres belirtilmemiş')}
+          </span>
+          {canToggleMode && (
+            <button
+              type="button"
+              className="acik-adres-mode-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleSwitchToEdit();
+              }}
+              title={t('adresi_duzenle', 'Adresi düzenle')}
+              aria-label={t('adresi_duzenle', 'Adresi düzenle')}
+            >
+              <Pencil size={13} />
+            </button>
+          )}
+        </div>
+        {error && <FieldError error={error} />}
       </div>
     );
   }
@@ -973,9 +1005,14 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
 
   return (
     <div ref={wrapperRef} className={`acik-adres-autocomplete ${className}`}>
+      {label && (
+        <label className="form-label">
+          {label} {required && <span className="required-mark">*</span>}
+        </label>
+      )}
       <div
         ref={inputBoxRef}
-        className={`acik-adres-input-box ${hasError ? 'is-invalid' : ''} ${disabled ? 'is-disabled' : ''}`}
+        className={`acik-adres-input-box ${resolvedHasError ? 'is-invalid' : ''} ${disabled ? 'is-disabled' : ''}`}
       >
         {hasAnyChip ? (
           <div className="acik-adres-input-top">
@@ -1125,6 +1162,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           readOnly={readOnly}
         />
       </div>
+      {error && <FieldError error={error} />}
 
       {isOpen && !resolvedIcKapiId && !disabled && !readOnly && (loading || suggestions.length > 0) && dropdownPos &&
         createPortal(
