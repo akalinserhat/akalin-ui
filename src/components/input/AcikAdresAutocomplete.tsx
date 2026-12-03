@@ -137,6 +137,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputBoxRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fetchSeqRef = useRef(0);
   const autoSelectedKeysRef = useRef<Set<string>>(new Set());
@@ -1010,21 +1011,60 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     textareaRef.current?.focus();
   };
 
+  useEffect(() => {
+    if (!isOpen || activeIndex < 0) return;
+    const itemEl = listRef.current?.children[activeIndex] as HTMLElement | undefined;
+    itemEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [isOpen, activeIndex]);
+
+  const getGridColumnCount = (): number => {
+    const listEl = listRef.current;
+    if (!listEl) return 1;
+    const children = Array.from(listEl.children) as HTMLElement[];
+    if (children.length <= 1) return 1;
+    const firstTop = children[0].offsetTop;
+    let cols = 0;
+    for (const child of children) {
+      if (child.offsetTop === firstTop) cols++;
+      else break;
+    }
+    return Math.max(1, cols);
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (!isOpen || suggestions.length === 0) return;
 
+    const len = suggestions.length;
+    const cols = getGridColumnCount();
+    const isGrid = cols > 1;
+
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActiveIndex((prev) => (prev < suggestions.length - 1 ? prev + 1 : 0));
+      setActiveIndex((prev) => {
+        if (prev < 0) return 0;
+        if (isGrid) return prev + cols < len ? prev + cols : prev;
+        return prev < len - 1 ? prev + 1 : 0;
+      });
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setActiveIndex((prev) => (prev > 0 ? prev - 1 : suggestions.length - 1));
-    } else if (e.key === 'Enter' && activeIndex >= 0 && activeIndex < suggestions.length) {
+      setActiveIndex((prev) => {
+        if (prev < 0) return 0;
+        if (isGrid) return prev - cols >= 0 ? prev - cols : prev;
+        return prev > 0 ? prev - 1 : len - 1;
+      });
+    } else if (e.key === 'ArrowRight' && isGrid) {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev < len - 1 ? prev + 1 : 0));
+    } else if (e.key === 'ArrowLeft' && isGrid) {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev > 0 ? prev - 1 : len - 1));
+    } else if (e.key === 'Enter' && activeIndex >= 0 && activeIndex < len) {
       e.preventDefault();
       applySelection(suggestions[activeIndex], { keepOpen: true, focusInput: true });
     } else if (e.key === 'Escape') {
       e.preventDefault();
       setIsOpen(false);
+      setEditingChipLevel(null);
     }
   };
 
@@ -1373,6 +1413,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
             </div>
 
             <div
+              ref={listRef}
               className={`acik-adres-dropdown-list ${
                 suggestions.every((s) => s.seviye === 'Il' || s.seviye === 'Ilce')
                   ? 'is-grid'
