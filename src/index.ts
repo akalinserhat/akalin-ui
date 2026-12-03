@@ -154,7 +154,7 @@ export { default as PhoneInput, type PhoneInputProps, formatPhoneNumber, validat
 export { default as EmailInput, type EmailInputProps } from './components/input/EmailInput';
 export { default as EpostaSeciciInput, epostaSeciciInput, type EpostaSeciciInputProps, EMAIL_FORMAT_REGEX, isValidEmailAddress } from './components/input/EpostaSeciciInput';
 export { default as CurrencyInput, type CurrencyInputProps } from './components/input/CurrencyInput';
-export { default as AcikAdresAutocomplete, type AcikAdresAutocompleteProps, type AcikAdresSuggestionItem, type AcikAdresHierarchyPatch } from './components/input/AcikAdresAutocomplete';
+export { default as AcikAdresAutocomplete, type AcikAdresAutocompleteProps, type AcikAdresSuggestionItem, type AcikAdresHierarchyPatch, type AdresValue } from './components/input/AcikAdresAutocomplete';
 export { default as BarcodeScannerInput, type BarcodeScannerInputProps, canOpenBarcodeScanner } from './components/input/BarcodeScannerInput';
 export { default as IbanInput, type IbanInputProps, validateIBAN, formatIBAN } from './components/input/IbanInput';
 export { default as AnahtarOlusturucuInput, ApiKeyInput, type AnahtarOlusturucuInputProps, type ApiKeyInputProps, generateRandomApiKey } from './components/input/AnahtarOlusturucuInput';
@@ -261,7 +261,6 @@ export { default as DepoBelgeSecici, type DepoBelgeSeciciProps } from './compone
 export { default as AdresSeciciForm, type AdresSeciciFormProps, type AdresSeciciFormResult, AdresSeciciModal, type AdresSeciciModalProps, type AdresSeciciModalResult } from './pages/pageForSelect/AdresSeciciForm';
 export { default as CariAdresSecici, CariAdresSeciciModal, type CariAdresSeciciProps, type CariAdresSeciciModalProps, type CariAdresItem } from './pages/pageForSelect/CariAdresSecici';
 export { default as ParaBirimiSeciciModal, type ParaBirimiSeciciModalProps } from './pages/pageForSelect/ParaBirimiSeciciModal';
-export { default as AcikAdresAutocomplete, type AcikAdresAutocompleteProps, type AcikAdresHierarchyPatch, type AcikAdresSuggestionItem, type AdresValue } from './components/input/AcikAdresAutocomplete';
 export { default as VergiKimlikInput, default as VergiNoInput, type VergiKimlikInputProps, type VergiKimlikTuru, validateVKN, validateTCKN, validateVergiKimlik } from './components/input/VergiKimlikInput';
 export { default as BelgeListInput, type BelgeListInputProps, type BelgeItem } from './components/customs/input/BelgeListInput';
 export {
