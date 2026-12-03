@@ -16,7 +16,7 @@ import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { MapPin, Loader2, Navigation, X, Pencil, Eye } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import FieldError from '../feedback/FieldError';
+import FieldError from '../common/FieldError';
 
 export interface AdresValue {
   adresIsmi?: string;
