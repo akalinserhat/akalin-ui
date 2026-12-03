@@ -350,7 +350,8 @@ const AdresLayer = React.forwardRef<AdresLayerRef, AdresLayerProps>(({
   onAdresSeciciClick,
   actionRef,
   adresRows = 3,
-  className = ''
+  className = '',
+  displayMode
 }, ref) => {
   const { t } = useTranslation();
 
@@ -741,7 +742,7 @@ const AdresLayer = React.forwardRef<AdresLayerRef, AdresLayerProps>(({
           disabled={disabled}
           readOnly={readOnly}
           hasError={Boolean(resolvedAdresError)}
-          displayMode={props.displayMode}
+          displayMode={displayMode}
         />
         <FieldError error={resolvedAdresError} />
       </div>
