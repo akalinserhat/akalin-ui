@@ -141,6 +141,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const fetchSeqRef = useRef(0);
   const autoSelectedKeysRef = useRef<Set<string>>(new Set());
   const suppressWindowFocusRef = useRef(false);
+  const justSelectedDisKapiRef = useRef(false);
   const prevIlceIdRef = useRef<number | null>(null);
   const lastHydratedKeyRef = useRef<string>('');
   const latestValueRef = useRef(value);
@@ -441,6 +442,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       ];
       setSelectedChips(nextChips);
       setFreeText('');
+      justSelectedDisKapiRef.current = true;
       onSelectHierarchy({
         adresKoyId: nextKoyId,
         adresMahalleId: resolvedMahalleId ?? null,
@@ -580,9 +582,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         if (!editingChipLevel && list.length === 0) {
           setSuggestions([]);
           setIsOpen(false);
-          setInternalMode('view');
+          if (justSelectedDisKapiRef.current) {
+            justSelectedDisKapiRef.current = false;
+            setInternalMode('view');
+          }
           return;
         }
+        justSelectedDisKapiRef.current = false;
         const sorted = [...list].sort((a: any, b: any) =>
           String(a.gorunurAd || a.ad || '').localeCompare(String(b.gorunurAd || b.ad || ''), 'tr-TR', { numeric: true })
         );
@@ -622,7 +628,6 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         if (!editingChipLevel && list.length === 0) {
           setSuggestions([]);
           setIsOpen(false);
-          setInternalMode('view');
           return;
         }
         const sorted = [...list].sort((a: any, b: any) =>
