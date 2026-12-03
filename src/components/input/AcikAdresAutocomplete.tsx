@@ -127,7 +127,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const [activeIndex, setActiveIndex] = useState(-1);
   const [selectedChips, setSelectedChips] = useState<SelectedAddressChip[]>([]);
   const [freeText, setFreeText] = useState('');
-  const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
   const [internalMode, setInternalMode] = useState<'edit' | 'view'>(() =>
     readOnly || Boolean(adresIcKapiId) ? 'view' : 'edit'
   );
@@ -870,14 +870,19 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       return;
     }
 
-    const updatePosition = () => {
+    const updatePosition = (e?: Event) => {
+      if (e && e.target instanceof Node && dropdownRef.current?.contains(e.target)) {
+        return;
+      }
       const el = inputBoxRef.current || textareaRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
+      const availableBelow = window.innerHeight - rect.bottom - 16;
       setDropdownPos({
         top: rect.bottom + 4,
         left: rect.left,
-        width: rect.width
+        width: rect.width,
+        maxHeight: Math.max(160, Math.min(300, availableBelow))
       });
     };
 
@@ -1323,6 +1328,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                     ? 'is-grid-compact'
                     : ''
               }`}
+              style={{ maxHeight: dropdownPos.maxHeight }}
             >
               {suggestions.map((item, idx) => (
                 <button
