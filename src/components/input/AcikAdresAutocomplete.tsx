@@ -595,7 +595,6 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           seviye: 'IcKapi',
           id: Number(item.id),
           ad: item.gorunurAd || item.ad,
-          subtitle: t('ic_kapi_etiket', 'İç Kapı No'),
           disKapiId: resolvedDisKapiId
         }));
         if (!editingChipLevel && !normalizedQuery && list.length === 1 && mapped.length === 1) {
@@ -638,7 +637,6 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           seviye: 'DisKapi',
           id: Number(item.id),
           ad: item.gorunurAd || item.ad,
-          subtitle: t('dis_kapi_etiket', 'Dış Kapı No'),
           caddeSokakId: resolvedCaddeId
         }));
         if (!editingChipLevel && !normalizedQuery && list.length === 1 && mapped.length === 1) {
@@ -1293,6 +1291,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
               top: dropdownPos.top,
               left: dropdownPos.left,
               width: dropdownPos.width,
+              maxHeight: dropdownPos.maxHeight,
               marginTop: 0,
               zIndex: 9999
             }}
@@ -1328,7 +1327,6 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                     ? 'is-grid-compact'
                     : ''
               }`}
-              style={{ maxHeight: dropdownPos.maxHeight }}
             >
               {suggestions.map((item, idx) => (
                 <button
@@ -1343,7 +1341,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                 >
                   <MapPin size={14} className="acik-adres-dropdown-item-icon" />
                   <div className="acik-adres-dropdown-item-body">
-                    {item.seviye !== 'Il' && item.seviye !== 'Ilce' && (
+                    {(item.seviye === 'Mahalle' || item.seviye === 'CaddeSokak') && (
                       <span className="acik-adres-dropdown-item-level">
                         {getItemLevelLabel(item.seviye)}
                       </span>
