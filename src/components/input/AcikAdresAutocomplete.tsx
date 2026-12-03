@@ -140,6 +140,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fetchSeqRef = useRef(0);
   const autoSelectedKeysRef = useRef<Set<string>>(new Set());
+  const autoSyncedKeysRef = useRef<Set<string>>(new Set());
   const suppressWindowFocusRef = useRef(false);
   const justSelectedDisKapiRef = useRef(false);
   const prevIlceIdRef = useRef<number | null>(null);
@@ -534,9 +535,19 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           setSuggestions([]);
           return;
         }
-        const res = await axios.get(`/api/AdresYonetimi/Ilceler/${resolvedIlId}`);
+        let res = await axios.get(`/api/AdresYonetimi/Ilceler/${resolvedIlId}`);
         if (seq !== fetchSeqRef.current) return;
-        const list = Array.isArray(res.data) ? res.data : [];
+        let list = Array.isArray(res.data) ? res.data : [];
+        if (list.length === 0) {
+          const syncKey = `ilce:${resolvedIlId}`;
+          if (!autoSyncedKeysRef.current.has(syncKey)) {
+            autoSyncedKeysRef.current.add(syncKey);
+            await axios.post(`/api/AdresYonetimi/SyncIlceler/${resolvedIlId}`).catch(() => {});
+            res = await axios.get(`/api/AdresYonetimi/Ilceler/${resolvedIlId}`);
+            if (seq !== fetchSeqRef.current) return;
+            list = Array.isArray(res.data) ? res.data : [];
+          }
+        }
         const sorted = [...list].sort((a: any, b: any) =>
           String(a.gorunurAd || a.ad || '').localeCompare(String(b.gorunurAd || b.ad || ''), 'tr-TR')
         );
@@ -576,9 +587,19 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           setSuggestions([]);
           return;
         }
-        const res = await axios.get(`/api/AdresYonetimi/IcKapilar/${resolvedDisKapiId}`);
+        let res = await axios.get(`/api/AdresYonetimi/IcKapilar/${resolvedDisKapiId}`);
         if (seq !== fetchSeqRef.current) return;
-        const list = Array.isArray(res.data) ? res.data : [];
+        let list = Array.isArray(res.data) ? res.data : [];
+        if (list.length === 0) {
+          const syncKey = `icKapi:${resolvedDisKapiId}`;
+          if (!autoSyncedKeysRef.current.has(syncKey)) {
+            autoSyncedKeysRef.current.add(syncKey);
+            await axios.post(`/api/AdresYonetimi/SyncIcKapilar/${resolvedDisKapiId}`).catch(() => {});
+            res = await axios.get(`/api/AdresYonetimi/IcKapilar/${resolvedDisKapiId}`);
+            if (seq !== fetchSeqRef.current) return;
+            list = Array.isArray(res.data) ? res.data : [];
+          }
+        }
         if (!editingChipLevel && list.length === 0) {
           setSuggestions([]);
           setIsOpen(false);
@@ -622,9 +643,19 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           setSuggestions([]);
           return;
         }
-        const res = await axios.get(`/api/AdresYonetimi/DisKapilar/${resolvedCaddeId}`);
+        let res = await axios.get(`/api/AdresYonetimi/DisKapilar/${resolvedCaddeId}`);
         if (seq !== fetchSeqRef.current) return;
-        const list = Array.isArray(res.data) ? res.data : [];
+        let list = Array.isArray(res.data) ? res.data : [];
+        if (list.length === 0) {
+          const syncKey = `disKapi:${resolvedCaddeId}`;
+          if (!autoSyncedKeysRef.current.has(syncKey)) {
+            autoSyncedKeysRef.current.add(syncKey);
+            await axios.post(`/api/AdresYonetimi/SyncDisKapilar/${resolvedCaddeId}`).catch(() => {});
+            res = await axios.get(`/api/AdresYonetimi/DisKapilar/${resolvedCaddeId}`);
+            if (seq !== fetchSeqRef.current) return;
+            list = Array.isArray(res.data) ? res.data : [];
+          }
+        }
         if (!editingChipLevel && list.length === 0) {
           setSuggestions([]);
           setIsOpen(false);
@@ -663,9 +694,19 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           setSuggestions([]);
           return;
         }
-        const res = await axios.get(`/api/AdresYonetimi/CaddeSokaklar/${resolvedMahalleId}`);
+        let res = await axios.get(`/api/AdresYonetimi/CaddeSokaklar/${resolvedMahalleId}`);
         if (seq !== fetchSeqRef.current) return;
-        const list = Array.isArray(res.data) ? res.data : [];
+        let list = Array.isArray(res.data) ? res.data : [];
+        if (list.length === 0) {
+          const syncKey = `cadde:${resolvedMahalleId}`;
+          if (!autoSyncedKeysRef.current.has(syncKey)) {
+            autoSyncedKeysRef.current.add(syncKey);
+            await axios.post(`/api/AdresYonetimi/SyncCaddeSokaklar/${resolvedMahalleId}`).catch(() => {});
+            res = await axios.get(`/api/AdresYonetimi/CaddeSokaklar/${resolvedMahalleId}`);
+            if (seq !== fetchSeqRef.current) return;
+            list = Array.isArray(res.data) ? res.data : [];
+          }
+        }
         const filtered = normalizedQuery
           ? list.filter((item: any) =>
               (item.gorunurAd || item.ad || '').toLocaleLowerCase('tr-TR').includes(normalizedQuery.toLocaleLowerCase('tr-TR'))
@@ -803,6 +844,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           await axios.post(`/api/AdresYonetimi/SyncMahalleler/${Number(adresKoyId)}`).catch(() => {});
         } else if (resolvedIlceId) {
           await axios.post(`/api/AdresYonetimi/SyncKoyler/${resolvedIlceId}`).catch(() => {});
+          const koyRes = await axios.get(`/api/AdresYonetimi/Koyler/${resolvedIlceId}`).catch(() => ({ data: [] }));
+          const koyList = Array.isArray(koyRes.data) ? koyRes.data : [];
+          for (const koy of koyList.slice(0, 10)) {
+            if (koy?.id) {
+              await axios.post(`/api/AdresYonetimi/SyncMahalleler/${Number(koy.id)}`).catch(() => {});
+            }
+          }
         }
       }
       const queryToUse = editingChipLevel ? '' : (!resolvedIlceId || selectedChips.length > 0 ? freeText : value);
