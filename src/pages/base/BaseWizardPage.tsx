@@ -374,13 +374,7 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
     }, [resolvedStorageKey]);
 
     const determineInitialStep = useCallback((): number => {
-        // 0. Temiz / Sıfır Başlangıç Kontrolü (isNew, clean, resetStep)
-        if (location?.state?.isNew || location?.state?.clean || location?.state?.resetStep) {
-            clearStepFromStorage();
-            return 0;
-        }
-
-        // 1. Kontrollü prop'lar
+        // 0. Kontrollü prop'lar (her zaman en yüksek önceliklidir)
         if (activeStepIndex !== undefined) {
             const idx = resolveStepIndex(activeStepIndex, steps);
             if (idx !== null) return idx;
@@ -388,6 +382,12 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
         if (activeStepId !== undefined) {
             const idx = resolveStepIndex(activeStepId, steps);
             if (idx !== null) return idx;
+        }
+
+        // 1. Temiz / Sıfır Başlangıç Kontrolü (isNew, clean, resetStep)
+        if (location?.state?.isNew || location?.state?.clean || location?.state?.resetStep) {
+            clearStepFromStorage();
+            return 0;
         }
 
         // 2. React Router location.state (alt sayfadan geri dönüş veya yönlendirme)
