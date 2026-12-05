@@ -1579,6 +1579,13 @@ const DataTable = <T extends Record<string, any>>({
         .table-row-hover {
           transition: background-color 0.15s ease;
           cursor: pointer;
+          user-select: none;
+          -webkit-user-select: none;
+        }
+        .table-row-hover input,
+        .table-row-hover textarea {
+          user-select: text;
+          -webkit-user-select: text;
         }
         .table-row-hover:hover { 
           background-color: var(--hover-bg); 
