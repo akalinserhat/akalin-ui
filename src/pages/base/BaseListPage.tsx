@@ -148,7 +148,7 @@ const BaseListPage = <T extends any = any>({
     icon,
     defaultIcon,
     headerSync = false,
-    showBackButton = false,
+    showBackButton,
     backRoute,
     onBack,
     apiEndpoint,
@@ -214,21 +214,26 @@ const BaseListPage = <T extends any = any>({
     useEffect(() => {
         if (title) updateDocumentTitle(title);
     }, [title]);
-    const { setHeader, clearHeader } = useHeaderApi();
+    const { setHeader, clearHeader, canGoBack, popNavigationStack } = useHeaderApi();
     const headerIdRef = useRef(Math.random().toString(36).substr(2, 9));
     const listStorageKey = `akalin_active_row_${baseRoute || location.pathname}`;
 
     const [viewMode, setViewMode] = useState<'active' | 'archive' | 'trash'>(defaultViewMode);
 
+    const shouldShowBackButton = showBackButton === false ? false : Boolean(headerSync || showBackButton || canGoBack);
+
     useEffect(() => {
-        if ((headerSync || showBackButton) && setHeader) {
+        if (shouldShowBackButton && setHeader) {
             setHeader(
                 headerIdRef.current,
                 <BackButton
                     onClick={() => {
                         if (onBack) return onBack();
                         if (backRoute) return navigate(backRoute);
-                        if (window.history.state && window.history.state.idx > 0) {
+                        const prevPath = popNavigationStack();
+                        if (prevPath) {
+                            navigate(prevPath);
+                        } else if (window.history.state && window.history.state.idx > 0) {
                             navigate(-1);
                         } else if (baseRoute) {
                             navigate(baseRoute);
@@ -240,7 +245,7 @@ const BaseListPage = <T extends any = any>({
 
             return () => clearHeader && clearHeader(headerIdRef.current);
         }
-    }, [headerSync, showBackButton, backRoute, onBack, baseRoute, setHeader, clearHeader, navigate, t]);
+    }, [shouldShowBackButton, backRoute, onBack, baseRoute, setHeader, clearHeader, popNavigationStack, navigate, t]);
 
     const headerIconToRender = useMemo(() => {
         if (enableViewModeToggle) {

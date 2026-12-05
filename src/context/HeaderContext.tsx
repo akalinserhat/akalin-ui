@@ -53,6 +53,16 @@ export interface HeaderContextType {
     isGlobalSearchHidden: boolean;
     /** Belirli bir sayfa/bileşen kimliği için GlobalSearch görünürlüğünü kontrol eder */
     setGlobalSearchHidden: (id: string, hidden: boolean) => void;
+    /** Uygulama içi sayfa gezinme yığını (stack) */
+    navigationStack: string[];
+    /** Yığında geri dönülebilecek bir önceki sayfa olup olmadığı */
+    canGoBack: boolean;
+    /** Aktif rotayı gezinme yığını ile senkronize eder */
+    syncNavigationStack: (path: string, navigationType?: string) => void;
+    /** Yığından aktif sayfayı çıkarır ve bir önceki sayfanın yolunu döner */
+    popNavigationStack: () => string | null;
+    /** Gezinme yığınını tamamen temizler */
+    clearNavigationStack: () => void;
 }
 
 /**
@@ -78,6 +88,14 @@ export interface HeaderApiContextType {
     isGlobalSearchHidden: boolean;
     /** Belirli bir sayfa/bileşen kimliği için GlobalSearch görünürlüğünü kontrol eder */
     setGlobalSearchHidden: (id: string, hidden: boolean) => void;
+    /** Yığında geri dönülebilecek bir önceki sayfa olup olmadığı */
+    canGoBack: boolean;
+    /** Aktif rotayı gezinme yığını ile senkronize eder */
+    syncNavigationStack: (path: string, navigationType?: string) => void;
+    /** Yığından aktif sayfayı çıkarır ve bir önceki sayfanın yolunu döner */
+    popNavigationStack: () => string | null;
+    /** Gezinme yığınını tamamen temizler */
+    clearNavigationStack: () => void;
 }
 
 const defaultHeaderContext: HeaderContextType = {
@@ -92,7 +110,12 @@ const defaultHeaderContext: HeaderContextType = {
     documentBackInterceptor: null,
     setDocumentBackInterceptor: () => { },
     isGlobalSearchHidden: false,
-    setGlobalSearchHidden: () => { }
+    setGlobalSearchHidden: () => { },
+    navigationStack: [],
+    canGoBack: false,
+    syncNavigationStack: () => { },
+    popNavigationStack: () => null,
+    clearNavigationStack: () => { }
 };
 
 const defaultHeaderApiContext: HeaderApiContextType = {
@@ -103,7 +126,12 @@ const defaultHeaderApiContext: HeaderApiContextType = {
     setIsDocumentDirty: () => { },
     documentBackInterceptor: null,
     setDocumentBackInterceptor: () => { },
-    setGlobalSearchHidden: () => { }
+    isGlobalSearchHidden: false,
+    setGlobalSearchHidden: () => { },
+    canGoBack: false,
+    syncNavigationStack: () => { },
+    popNavigationStack: () => null,
+    clearNavigationStack: () => { }
 };
 
 const HeaderContext = createSingletonContext<HeaderContextType>(
@@ -122,11 +150,41 @@ const HeaderApiContext = createSingletonContext<HeaderApiContextType>(
  * Uygulamanın üst başlık (Header), breadcrumb ve dirty durumlarını yöneten Context Provider bileşeni.
  * Uygulama kök seviyesinde veya ana layout içerisinde konumlandırılmalıdır.
  */
+const NAV_STACK_STORAGE_KEY = 'webakus_navigation_stack';
+
+const readStoredNavStack = (): string[] => {
+    try {
+        if (typeof sessionStorage === 'undefined') return [];
+        const raw = sessionStorage.getItem(NAV_STACK_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+    } catch {
+        return [];
+    }
+};
+
+const writeStoredNavStack = (stack: string[]) => {
+    try {
+        if (typeof sessionStorage === 'undefined') return;
+        if (stack.length === 0) {
+            sessionStorage.removeItem(NAV_STACK_STORAGE_KEY);
+        } else {
+            sessionStorage.setItem(NAV_STACK_STORAGE_KEY, JSON.stringify(stack));
+        }
+    } catch {
+        // Ignore storage errors
+    }
+};
+
 export const HeaderProvider = ({ children }: { children: React.ReactNode }) => {
     const [headerContent, setHeaderContent] = useState<any>(null);
     const [headerBreadcrumbOptions, setHeaderBreadcrumbOptions] = useState<any>(null);
     const [isDocumentDirty, setIsDocumentDirty] = useState<boolean>(false);
     const stackRef = useRef<{ id: string; content: any }[]>([]);
+    const [navigationStack, setNavigationStack] = useState<string[]>(() => readStoredNavStack());
+    const navStackRef = useRef<string[]>(navigationStack);
+    const isPoppingRef = useRef<boolean>(false);
 
     const setHeader = useCallback((id: string, content: any) => {
         const existingIndex = stackRef.current.findIndex(item => item.id === id);
@@ -168,6 +226,53 @@ export const HeaderProvider = ({ children }: { children: React.ReactNode }) => {
         setDocumentBackInterceptorState(() => fn);
     }, []);
 
+    const syncNavigationStack = useCallback((path: string, navigationType?: string) => {
+        if (!path) return;
+        if (isPoppingRef.current) {
+            isPoppingRef.current = false;
+            return;
+        }
+        setNavigationStack((prev) => {
+            if (prev.length > 0 && prev[prev.length - 1] === path) {
+                return prev;
+            }
+            let next: string[];
+            if (navigationType === 'POP' && prev.length > 1 && prev[prev.length - 2] === path) {
+                next = prev.slice(0, -1);
+            } else if (navigationType === 'REPLACE' && prev.length > 0) {
+                next = [...prev.slice(0, -1), path];
+            } else {
+                next = [...prev, path];
+            }
+            navStackRef.current = next;
+            writeStoredNavStack(next);
+            return next;
+        });
+    }, []);
+
+    const popNavigationStack = useCallback((): string | null => {
+        const prev = navStackRef.current;
+        if (prev.length <= 1) {
+            return null;
+        }
+        const next = prev.slice(0, -1);
+        const targetPath = next[next.length - 1] || null;
+        isPoppingRef.current = true;
+        navStackRef.current = next;
+        writeStoredNavStack(next);
+        setNavigationStack(next);
+        return targetPath;
+    }, []);
+
+    const clearNavigationStack = useCallback(() => {
+        isPoppingRef.current = false;
+        navStackRef.current = [];
+        writeStoredNavStack([]);
+        setNavigationStack([]);
+    }, []);
+
+    const canGoBack = navigationStack.length > 1;
+
     const value = useMemo(() => ({
         headerContent,
         setHeaderContent,
@@ -180,8 +285,13 @@ export const HeaderProvider = ({ children }: { children: React.ReactNode }) => {
         documentBackInterceptor,
         setDocumentBackInterceptor,
         isGlobalSearchHidden,
-        setGlobalSearchHidden
-    }), [headerContent, setHeaderContent, setHeader, clearHeader, headerBreadcrumbOptions, setHeaderBreadcrumbOptions, isDocumentDirty, setIsDocumentDirty, documentBackInterceptor, setDocumentBackInterceptor, isGlobalSearchHidden, setGlobalSearchHidden]);
+        setGlobalSearchHidden,
+        navigationStack,
+        canGoBack,
+        syncNavigationStack,
+        popNavigationStack,
+        clearNavigationStack
+    }), [headerContent, setHeaderContent, setHeader, clearHeader, headerBreadcrumbOptions, setHeaderBreadcrumbOptions, isDocumentDirty, setIsDocumentDirty, documentBackInterceptor, setDocumentBackInterceptor, isGlobalSearchHidden, setGlobalSearchHidden, navigationStack, canGoBack, syncNavigationStack, popNavigationStack, clearNavigationStack]);
 
     const apiValue = useMemo(() => ({
         setHeader,
@@ -191,8 +301,13 @@ export const HeaderProvider = ({ children }: { children: React.ReactNode }) => {
         setIsDocumentDirty,
         documentBackInterceptor,
         setDocumentBackInterceptor,
-        setGlobalSearchHidden
-    }), [setHeader, clearHeader, setHeaderBreadcrumbOptions, isDocumentDirty, setIsDocumentDirty, documentBackInterceptor, setDocumentBackInterceptor, setGlobalSearchHidden]);
+        isGlobalSearchHidden,
+        setGlobalSearchHidden,
+        canGoBack,
+        syncNavigationStack,
+        popNavigationStack,
+        clearNavigationStack
+    }), [setHeader, clearHeader, setHeaderBreadcrumbOptions, isDocumentDirty, setIsDocumentDirty, documentBackInterceptor, setDocumentBackInterceptor, isGlobalSearchHidden, setGlobalSearchHidden, canGoBack, syncNavigationStack, popNavigationStack, clearNavigationStack]);
 
     return (
         <HeaderContext.Provider value={value}>
