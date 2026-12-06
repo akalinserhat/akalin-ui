@@ -22,6 +22,7 @@
  * ============================================================================
  */
 import React, { useState, useEffect, useRef, useMemo, useCallback, ReactNode } from 'react';
+import { PagePreferenceProvider, normalizePreferencePath } from '../../context/UserPreferenceContext';
 import { Plus, Edit2, Trash2, Layers, Archive, RotateCcw, FileEdit } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
@@ -1256,6 +1257,7 @@ const BaseListPage = <T extends any = any>({
     }, [hasCustomRender, data, hiddenRowIds]);
 
     return (
+        <PagePreferenceProvider sayfaKodu={`list:${baseRoute || normalizePreferencePath()}`}>
         <div
             className={`base-list-page ${containerClassName}`}
             ref={listRef}
@@ -1416,6 +1418,7 @@ const BaseListPage = <T extends any = any>({
                 />
             )}
         </div>
+        </PagePreferenceProvider>
     );
 };
 

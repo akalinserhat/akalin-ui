@@ -214,6 +214,21 @@ export { default as BaseAiAssistantModal, type BaseAiAssistantModalProps } from 
 // 7. Alerts, Context & Utils
 export { default as AlertDialogContext, AlertDialogProvider, useAlertDialog, type AlertDialogContextType } from './alerts/AlertDialogContext';
 export { HeaderProvider, useHeader, useHeaderApi, useDocumentDirty, type HeaderContextType } from './context/HeaderContext';
+export {
+  registerUserPreferenceAdapter,
+  clearUserPreferenceCache,
+  getPagePreferences,
+  saveUserPreference,
+  removeUserPreference,
+  normalizePreferencePath,
+  PagePreferenceProvider,
+  usePagePreferenceCode,
+  useUserPreference,
+  type UserPreferenceRecord,
+  type UserPreferenceUpsertPayload,
+  type UserPreferenceAdapter,
+  type UseUserPreferenceOptions
+} from './context/UserPreferenceContext';
 export { createSingletonContext } from './utils/createSingletonContext';
 export { formatCurrency } from './utils/formatters';
 export { extractTextFromNode, updateDocumentTitle, autoFocusFirstInput, focusNextElement, isInteractiveInputElement } from './utils/domUtils';

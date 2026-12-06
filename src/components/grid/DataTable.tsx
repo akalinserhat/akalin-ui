@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { ChevronUp, ChevronDown, ChevronRight, Loader2, Search, Settings, X, GripVertical, MoreVertical, ArrowUp, ArrowDown } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
+import { usePagePreferenceCode, getPagePreferences, saveUserPreference } from '../../context/UserPreferenceContext';
 
 export interface Column<T = any> {
   id?: string;
@@ -51,6 +52,8 @@ export interface DataTableProps<T> {
   tableActions?: any;
   enableColumnManagement?: boolean;
   enableColumnResize?: boolean;
+  preferenceKey?: string;
+  persistPreferences?: boolean;
   totalCount?: number;
   stickyActionColumn?: boolean;
   hiddenRowIds?: (string | number)[];
@@ -95,6 +98,8 @@ const DataTable = <T extends Record<string, any>>({
   tableActions = {},
   enableColumnManagement = false,
   enableColumnResize = true,
+  preferenceKey,
+  persistPreferences = true,
   totalCount: propTotalCount,
   stickyActionColumn = false,
   hiddenRowIds = [],
@@ -230,6 +235,46 @@ const DataTable = <T extends Record<string, any>>({
   const [resizingColId, setResizingColId] = useState<string | null>(null);
   const justResizedRef = useRef(false);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
+  const sayfaKodu = usePagePreferenceCode();
+  const prefComponentKey = preferenceKey || 'DataTable';
+  const userModifiedPrefRef = useRef(false);
+
+  useEffect(() => {
+    if (!persistPreferences || !sayfaKodu) return;
+    let active = true;
+    getPagePreferences(sayfaKodu).then(map => {
+      if (!active || userModifiedPrefRef.current) return;
+      const saved = map?.[`${prefComponentKey}::default`];
+      if (!saved || typeof saved !== 'object') return;
+
+      if (saved.columnWidths && typeof saved.columnWidths === 'object') {
+        setColumnWidths(saved.columnWidths);
+      }
+      if (Array.isArray(saved.columnOrder) && saved.columnOrder.length > 0) {
+        setColumnOrder(prev => {
+          const validSaved = saved.columnOrder.filter((id: string) => prev.includes(id));
+          const added = prev.filter(id => !validSaved.includes(id));
+          return [...validSaved, ...added];
+        });
+      }
+      if (Array.isArray(saved.visibleColumns) && saved.visibleColumns.length > 0) {
+        setVisibleColumns(prev => {
+          const validSaved = saved.visibleColumns.filter((id: string) => prev.includes(id));
+          return validSaved.length > 0 ? validSaved : prev;
+        });
+      }
+    });
+    return () => { active = false; };
+  }, [persistPreferences, sayfaKodu, prefComponentKey]);
+
+  useEffect(() => {
+    if (!persistPreferences || !sayfaKodu || !userModifiedPrefRef.current) return;
+    saveUserPreference(sayfaKodu, prefComponentKey, 'default', {
+      columnWidths,
+      columnOrder,
+      visibleColumns
+    });
+  }, [persistPreferences, sayfaKodu, prefComponentKey, columnWidths, columnOrder, visibleColumns]);
 
   useEffect(() => {
     return () => {
@@ -286,6 +331,7 @@ const DataTable = <T extends Record<string, any>>({
 
         setColumnWidths(prev => {
           if (prev[colId] === nextWidth && prev[neighbor.id] === nextNeighborWidth) return prev;
+          userModifiedPrefRef.current = true;
           return {
             ...prev,
             [colId]: nextWidth,
@@ -294,7 +340,11 @@ const DataTable = <T extends Record<string, any>>({
         });
       } else {
         const nextWidth = Math.round(Math.max(parsedMinWidth, startWidth + rawDelta));
-        setColumnWidths(prev => (prev[colId] === nextWidth ? prev : { ...prev, [colId]: nextWidth }));
+        setColumnWidths(prev => {
+          if (prev[colId] === nextWidth) return prev;
+          userModifiedPrefRef.current = true;
+          return { ...prev, [colId]: nextWidth };
+        });
       }
     };
 
@@ -426,6 +476,7 @@ const DataTable = <T extends Record<string, any>>({
 
 
   const toggleColumn = (id: string) => {
+    userModifiedPrefRef.current = true;
     setVisibleColumns(prev => 
       prev.includes(id) 
         ? (prev.length > 1 ? prev.filter(c => c !== id) : prev) 
@@ -1258,6 +1309,7 @@ const DataTable = <T extends Record<string, any>>({
                         setDragOverColId(null);
                         const droppedId = e.dataTransfer.getData('text/plain') || draggedColId;
                         if (!droppedId || droppedId === id) return;
+                        userModifiedPrefRef.current = true;
                         setColumnOrder(prev => {
                           const newOrder = [...prev];
                           const dragIndex = newOrder.indexOf(droppedId);
@@ -1397,6 +1449,7 @@ const DataTable = <T extends Record<string, any>>({
                             e.stopPropagation();
                             setColumnWidths(prev => {
                               if (prev[id] === undefined) return prev;
+                              userModifiedPrefRef.current = true;
                               const next = { ...prev };
                               delete next[id];
                               return next;

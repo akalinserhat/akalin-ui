@@ -28,6 +28,7 @@ import FilesOnClouds from '../../components/customs/cloud/FilesOnClouds';
 import BaseAiAssistantModal from '../../components/modal/BaseAiAssistantModal';
 import AlertDialog from '../../components/dialog/AlertDialog';
 import AlertDialogContext from '../../alerts/AlertDialogContext';
+import { PagePreferenceProvider, normalizePreferencePath } from '../../context/UserPreferenceContext';
 import { useTranslation } from 'react-i18next';
 import { useHeaderApi } from '../../context/HeaderContext';
 import { updateDocumentTitle, autoFocusFirstInput } from '../../utils/domUtils';
@@ -1185,6 +1186,7 @@ const BaseDocumentPage: React.FC<BaseDocumentPageProps> = ({
     }
 
     return (
+        <PagePreferenceProvider sayfaKodu={formId && formId !== 'documentForm' ? `doc:${formId}` : `doc:${normalizePreferencePath()}`}>
         <DocumentFormContext.Provider value={{
             errors: effectiveErrors,
             isDirty: isDocumentDirty,
@@ -1365,6 +1367,7 @@ const BaseDocumentPage: React.FC<BaseDocumentPageProps> = ({
                 />
             )}
         </DocumentFormContext.Provider>
+        </PagePreferenceProvider>
     );
 };
 

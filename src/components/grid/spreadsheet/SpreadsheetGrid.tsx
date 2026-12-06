@@ -8,6 +8,7 @@ import SpreadsheetGridRowEdit from './SpreadsheetGridRowEdit';
 import SpreadsheetCardView from './SpreadsheetCardView';
 import { SpreadsheetAddAction } from './SpreadsheetAddNewRow';
 import EkleFloatCircleButton from '../../button/EkleFloatCircleButton';
+import { usePagePreferenceCode, getPagePreferences, saveUserPreference } from '../../../context/UserPreferenceContext';
 
 export interface SpreadsheetGridProps {
     columns: any[];
@@ -45,6 +46,8 @@ export interface SpreadsheetGridProps {
     isInvalid?: boolean;
     error?: string | boolean;
     newRowFocusColId?: string;
+    preferenceKey?: string;
+    persistPreferences?: boolean;
 }
 
 export type SpreadsheetSettingsColumnPosition = 'fixed' | 'inline' | 'end';
@@ -78,7 +81,9 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     pinSettingsColumn,
     isInvalid = false,
     error,
-    newRowFocusColId
+    newRowFocusColId,
+    preferenceKey,
+    persistPreferences = true
 }) => {
     const isPinned = pinSettingsColumn !== undefined
         ? pinSettingsColumn
@@ -86,6 +91,9 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     const { t } = useTranslation();
     const tbodyRef = useRef(null);
     const [selectedRow, setSelectedRow] = useState<number | null>(selectedRowIndex ?? null);
+    const sayfaKodu = usePagePreferenceCode();
+    const prefComponentKey = preferenceKey || 'SpreadsheetGrid';
+    const userModifiedPrefRef = useRef(false);
 
     useEffect(() => {
         if (selectedRowIndex !== undefined && selectedRowIndex !== null && selectedRowIndex >= 0) {
@@ -350,6 +358,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     }, [visibleColumns]);
 
     const toggleColumn = (colId) => {
+        userModifiedPrefRef.current = true;
         setVisibleColumns(prev => {
             const newVisible = prev.includes(colId) ? prev.filter(id => id !== colId) : [...prev, colId];
             if (onConfigChange) onConfigChange(newVisible, columnWidths);
@@ -376,6 +385,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
         const newWidth = Math.max(50, Math.round(startWidth + diff));
         setColumnWidths(prev => {
             if (prev[colId] === newWidth) return prev;
+            userModifiedPrefRef.current = true;
             const updated = { ...prev, [colId]: newWidth };
             columnWidthsRef.current = updated;
             return updated;
@@ -439,6 +449,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
 
         document.body.removeChild(measureDiv);
 
+        userModifiedPrefRef.current = true;
         setColumnWidths(prev => {
             const newWidths = { ...prev, [colId]: maxWidth };
             if (onConfigChange) {
@@ -462,6 +473,47 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
             window.removeEventListener('mouseup', handleMouseUp);
         };
     }, [isResizing, currentResizer]);
+
+    useEffect(() => {
+        if (!persistPreferences || !sayfaKodu) return;
+        let active = true;
+        getPagePreferences(sayfaKodu).then(map => {
+            if (!active || userModifiedPrefRef.current) return;
+            const saved = map?.[`${prefComponentKey}::default`];
+            if (!saved || typeof saved !== 'object') return;
+
+            if (Array.isArray(saved.visibleColumns) && saved.visibleColumns.length > 0) {
+                const validColIds = columns.map((c, i) => c.id || i.toString());
+                const filtered = saved.visibleColumns.filter((id: string) => validColIds.includes(id));
+                if (filtered.length > 0) {
+                    setVisibleColumns(filtered);
+                }
+            }
+            if (saved.columnWidths && typeof saved.columnWidths === 'object') {
+                setColumnWidths(prev => {
+                    const next = { ...prev };
+                    let changed = false;
+                    Object.keys(saved.columnWidths).forEach(key => {
+                        const val = saved.columnWidths[key];
+                        if (typeof val === 'number' && val > 0 && next[key] !== val) {
+                            next[key] = val;
+                            changed = true;
+                        }
+                    });
+                    return changed ? next : prev;
+                });
+            }
+        });
+        return () => { active = false; };
+    }, [persistPreferences, sayfaKodu, prefComponentKey]);
+
+    useEffect(() => {
+        if (!persistPreferences || !sayfaKodu || !userModifiedPrefRef.current) return;
+        saveUserPreference(sayfaKodu, prefComponentKey, 'default', {
+            columnWidths,
+            visibleColumns
+        });
+    }, [persistPreferences, sayfaKodu, prefComponentKey, columnWidths, visibleColumns]);
 
     // Async prop sync (e.g., when config is fetched from API after mount)
     useEffect(() => {
@@ -642,6 +694,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
             const dropIndex = newCols.indexOf(targetColId);
 
             if (dragIndex !== -1 && dropIndex !== -1) {
+                userModifiedPrefRef.current = true;
                 newCols.splice(dragIndex, 1);
                 newCols.splice(dropIndex, 0, droppedId);
                 if (onConfigChange) onConfigChange(newCols, columnWidthsRef.current);
