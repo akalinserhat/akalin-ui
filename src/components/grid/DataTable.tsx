@@ -4,12 +4,12 @@
  * ve dar ekranlarda kırılmayı / alt satıra kaymayı önleyen korumalı yatay kaydırma ile akıllı mobil kart görünümü sunar.
  */
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { ChevronUp, ChevronDown, ChevronRight, Loader2, Search, Settings, X, GripVertical, MoreVertical, ArrowUp, ArrowDown } from 'lucide-react';
+import { ChevronUp, ChevronDown, ChevronRight, Loader2, Search, GripVertical, MoreVertical, ArrowUp, ArrowDown } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { usePagePreferenceCode, getPagePreferences, saveUserPreference } from '../../context/UserPreferenceContext';
 import TutarView from '../customs/view/TutarView';
+import ActionMenu, { ActionMenuItem } from '../menu/ActionMenu';
 
 export interface Column<T = any> {
   id?: string;
@@ -231,8 +231,6 @@ const DataTable = <T extends Record<string, any>>({
 
   const [visibleColumns, setVisibleColumns] = useState<string[]>(allColumnIds);
   const [columnOrder, setColumnOrder] = useState<string[]>(allColumnIds);
-  const [showColumnMenu, setShowColumnMenu] = useState(false);
-  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   const [draggedColId, setDraggedColId] = useState<string | null>(null);
   const [dragOverColId, setDragOverColId] = useState<string | null>(null);
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
@@ -396,27 +394,26 @@ const DataTable = <T extends Record<string, any>>({
   }, [columns]);
 
   const activeColumns = useMemo(() => {
-    if (!enableColumnManagement) {
-      return columns.map((col, idx) => ({ col, id: col.id || col.accessor || idx.toString() }));
-    }
-
     const currentIds = columns.map((col, idx) => col.id || col.accessor || idx.toString());
     if (currentIds.length === 0) return [];
 
-    // Columns that were never in columnOrder are newly added / missing from state -> keep them visible by default
-    const unconfiguredIds = currentIds.filter(id => !columnOrder.includes(id));
-    
-    const effectiveOrder = [
-      ...columnOrder.filter(id => currentIds.includes(id)),
-      ...unconfiguredIds
-    ];
-
     // An action column (three-dot menu) is operational and must NEVER be hidden by column management
     const isActionCol = (c: Column<T>, id: string) => {
-      return id === 'actions' || id === 'action' || id === 'islemler' || id === 'islem' || 
-             c.id === 'actions' || c.id === 'action' || c.accessor === 'actions' || c.accessor === 'action' || 
+      return id === 'actions' || id === 'action' || id === 'islemler' || id === 'islem' ||
+             c.id === 'actions' || c.id === 'action' || c.accessor === 'actions' || c.accessor === 'action' ||
              c.id === 'islemler' || c.id === 'islem' || !c.header;
     };
+
+    const unconfiguredIds = enableColumnManagement
+      ? currentIds.filter(id => !columnOrder.includes(id))
+      : [];
+
+    const effectiveOrder = enableColumnManagement
+      ? [
+          ...columnOrder.filter(id => currentIds.includes(id)),
+          ...unconfiguredIds
+        ]
+      : currentIds;
 
     const effectiveVisible = new Set([
       ...visibleColumns.filter(id => currentIds.includes(id)),
@@ -487,6 +484,41 @@ const DataTable = <T extends Record<string, any>>({
         : [...prev, id]
     );
   };
+
+  const columnVisibilityActions = useMemo<ActionMenuItem[]>(() => {
+    const headerEntries = columns
+      .map((col, idx) => ({ col, idx }))
+      .filter(({ col }) => Boolean(col.header));
+
+    const visibleHeaderCount = headerEntries.filter(({ col, idx }) => {
+      const colId = col.id || col.accessor || idx.toString();
+      return visibleColumns.includes(colId);
+    }).length;
+
+    return headerEntries.map(({ col, idx }) => {
+      const colId = col.id || col.accessor || idx.toString();
+      const isVisible = visibleColumns.includes(colId);
+      const isLastVisible = isVisible && visibleHeaderCount <= 1;
+
+      return {
+        custom: (
+          <label
+            className="spreadsheet-column-menu-item"
+            style={{ width: '100%', margin: 0, opacity: isLastVisible ? 0.6 : 1 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <input
+              type="checkbox"
+              checked={isVisible}
+              disabled={isLastVisible}
+              onChange={() => toggleColumn(colId)}
+            />
+            <span>{col.header}</span>
+          </label>
+        )
+      };
+    });
+  }, [columns, visibleColumns]);
 
   // Initial Fetch & Reset on Dependency Changes
   useEffect(() => {
@@ -1356,26 +1388,14 @@ const DataTable = <T extends Record<string, any>>({
                       className={col.sortable ? 'sortable-header' : ''}
                     >
                       {isActionCol ? (
-                        <div className="table-action-cell-container">
-                          {enableColumnManagement && idx === activeColumns.length - 1 && (
-                            <button 
-                              type="button" 
-                              onClick={(e) => { 
-                                e.stopPropagation(); 
-                                if (!showColumnMenu) {
-                                  const rect = e.currentTarget.getBoundingClientRect();
-                                  setMenuPosition({ 
-                                    top: rect.bottom + 4, 
-                                    left: Math.max(8, rect.right - 200)
-                                  });
-                                }
-                                setShowColumnMenu(!showColumnMenu); 
-                              }} 
+                        <div className="table-action-cell-container" onClick={(e) => e.stopPropagation()}>
+                          {idx === activeColumns.length - 1 && columnVisibilityActions.length > 0 && (
+                            <ActionMenu
+                              actions={columnVisibilityActions}
+                              dropdownHeader={t('auto_sutun_gorunumu_ff99', 'Sütun Görünümü')}
                               title={t('auto_sutun_gorunumu_ff99', 'Sütun Görünümü')}
-                              className="table-column-settings-btn"
-                            >
-                              <Settings size={16} />
-                            </button>
+                              triggerClassName="table-column-settings-action-btn"
+                            />
                           )}
                         </div>
                       ) : (
@@ -1414,32 +1434,24 @@ const DataTable = <T extends Record<string, any>>({
                             )}
                           </div>
 
-                          {enableColumnManagement && idx === activeColumns.length - 1 && (
-                            <button 
-                              type="button" 
-                              onClick={(e) => { 
-                                e.stopPropagation(); 
-                                if (!showColumnMenu) {
-                                  const rect = e.currentTarget.getBoundingClientRect();
-                                  setMenuPosition({ 
-                                    top: rect.bottom + 4, 
-                                    left: Math.max(8, rect.right - 200)
-                                  });
-                                }
-                                setShowColumnMenu(!showColumnMenu); 
-                              }} 
-                              title={t('auto_sutun_gorunumu_ff99', 'Sütun Görünümü')}
-                              className="table-column-settings-btn"
-                              style={{ 
-                                position: 'absolute', 
-                                right: '12px', 
-                                top: '50%', 
-                                transform: 'translateY(-50%)', 
+                          {idx === activeColumns.length - 1 && columnVisibilityActions.length > 0 && (
+                            <div
+                              style={{
+                                position: 'absolute',
+                                right: '12px',
+                                top: '50%',
+                                transform: 'translateY(-50%)',
                                 zIndex: 2
                               }}
+                              onClick={(e) => e.stopPropagation()}
                             >
-                              <Settings size={16} />
-                            </button>
+                              <ActionMenu
+                                actions={columnVisibilityActions}
+                                dropdownHeader={t('auto_sutun_gorunumu_ff99', 'Sütun Görünümü')}
+                                title={t('auto_sutun_gorunumu_ff99', 'Sütun Görünümü')}
+                                triggerClassName="table-column-settings-action-btn"
+                              />
+                            </div>
                           )}
                         </>
                       )}
@@ -1761,23 +1773,15 @@ const DataTable = <T extends Record<string, any>>({
           justify-content: flex-end;
           width: 100%;
         }
-        .table-column-settings-btn {
-          width: 36px;
-          height: 36px;
-          background: var(--bg-primary);
-          border: 1px solid var(--glass-border);
-          border-radius: var(--md3-shape-small, 10px);
-          cursor: pointer;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
+        .premium-table thead th .table-column-settings-action-btn {
+          background: transparent;
+          border: none;
+          box-shadow: none;
           color: var(--text-secondary);
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-          transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
         }
-        .table-column-settings-btn:hover {
+        .premium-table thead th .table-column-settings-action-btn:hover,
+        .premium-table thead th .table-column-settings-action-btn.open {
           background: var(--hover-bg, rgba(99, 102, 241, 0.06));
-          border-color: var(--accent-light, rgba(99, 102, 241, 0.3));
           color: var(--accent-primary);
         }
         .table-row-hover {
@@ -1843,46 +1847,6 @@ const DataTable = <T extends Record<string, any>>({
         }
       `}</style>
       
-      {showColumnMenu && enableColumnManagement && createPortal(
-        <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 9999 }}>
-          <div 
-            style={{ position: 'fixed', inset: 0 }} 
-            onClick={(e) => { e.stopPropagation(); setShowColumnMenu(false); }}
-          />
-          <div style={{
-            position: 'fixed',
-            top: menuPosition.top,
-            left: menuPosition.left,
-            background: 'var(--bg-primary)',
-            border: '1px solid var(--glass-border)',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-            borderRadius: '6px',
-            padding: '8px',
-            minWidth: '200px',
-            maxHeight: '300px',
-            overflowY: 'auto'
-          }}>
-            <div style={{ fontSize: '12px', fontWeight: 'bold', marginBottom: '8px', paddingBottom: '4px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>{t('auto_sutun_gorunumu_ff99')}</span>
-              <button onClick={() => setShowColumnMenu(false)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: '2px', display: 'flex' }}><X size={14} /></button>
-            </div>
-            {columns.filter(col => col.header).map((col, idx) => {
-              const colId = col.id || col.accessor || idx.toString();
-              return (
-                <label key={colId} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 0', fontSize: '13px', cursor: 'pointer' }}>
-                  <input 
-                    type="checkbox" 
-                    checked={visibleColumns.includes(colId)} 
-                    onChange={() => toggleColumn(colId)} 
-                  />
-                  {col.header}
-                </label>
-              );
-            })}
-          </div>
-        </div>,
-        document.body
-      )}
     </div>
   );
 };
