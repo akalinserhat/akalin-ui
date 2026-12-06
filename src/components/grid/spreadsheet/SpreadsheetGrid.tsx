@@ -132,11 +132,13 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     const [menuPosition, setMenuPosition] = useState({ top: 0, right: 0 });
 
     const [isResizing, setIsResizing] = useState(false);
-    // currentResizer: { colId: string, startX: number, startWidth: number, renderedWidths: Record<string, number> }
+    // currentResizer: { colId, startX, startWidth, neighborColId, neighborStartWidth, renderedWidths }
     const [currentResizer, setCurrentResizer] = useState<{
         colId: string;
         startX: number;
         startWidth: number;
+        neighborColId: string | null;
+        neighborStartWidth: number;
         renderedWidths: Record<string, number>;
     } | null>(null);
     const resizeHasMovedRef = useRef(false);
@@ -394,25 +396,52 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
             });
         }
 
+        const colIndex = activeColumns.findIndex((c, idx) => (c.id || idx.toString()) === colId);
+        const neighborCol = colIndex >= 0 && colIndex < activeColumns.length - 1 ? activeColumns[colIndex + 1] : null;
+        const neighborColId = neighborCol ? (neighborCol.id || (colIndex + 1).toString()) : null;
+        const neighborTh = neighborColId && headerRow ? (headerRow.children[colIndex + 1] as HTMLElement | undefined) : null;
+        const neighborStartWidth = neighborTh ? neighborTh.getBoundingClientRect().width : 0;
+
         resizeHasMovedRef.current = false;
         setIsResizing(true);
-        setCurrentResizer({ colId, startX: e.clientX, startWidth: actualWidth, renderedWidths });
+        setCurrentResizer({
+            colId,
+            startX: e.clientX,
+            startWidth: actualWidth,
+            neighborColId,
+            neighborStartWidth,
+            renderedWidths
+        });
     };
 
     const handleMouseMove = (e) => {
         if (!isResizing || !currentResizer) return;
-        const { colId, startX, startWidth, renderedWidths } = currentResizer;
+        const { colId, startX, startWidth, neighborColId, neighborStartWidth, renderedWidths } = currentResizer;
         const diff = e.clientX - startX;
         if (!resizeHasMovedRef.current && Math.abs(diff) < 1) return;
         resizeHasMovedRef.current = true;
 
-        const newWidth = Math.max(50, Math.round(startWidth + diff));
+        const minColWidth = 50;
+        let newWidth: number;
+        let newNeighborWidth: number | null = null;
+
+        if (neighborColId && neighborStartWidth > 0) {
+            const totalPairWidth = startWidth + neighborStartWidth;
+            const minDelta = minColWidth - startWidth;
+            const maxDelta = neighborStartWidth - minColWidth;
+            const clampedDelta = Math.max(minDelta, Math.min(maxDelta, diff));
+            newWidth = Math.round(startWidth + clampedDelta);
+            newNeighborWidth = Math.max(minColWidth, Math.round(totalPairWidth - newWidth));
+        } else {
+            newWidth = Math.max(minColWidth, Math.round(startWidth + diff));
+        }
+
         setColumnWidths(prev => {
             const updated = { ...prev };
             let changed = false;
 
             Object.keys(renderedWidths).forEach(id => {
-                if (id !== colId && updated[id] !== renderedWidths[id]) {
+                if (id !== colId && id !== neighborColId && updated[id] !== renderedWidths[id]) {
                     updated[id] = renderedWidths[id];
                     changed = true;
                 }
@@ -420,6 +449,11 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
 
             if (updated[colId] !== newWidth) {
                 updated[colId] = newWidth;
+                changed = true;
+            }
+
+            if (neighborColId && newNeighborWidth !== null && updated[neighborColId] !== newNeighborWidth) {
+                updated[neighborColId] = newNeighborWidth;
                 changed = true;
             }
 
