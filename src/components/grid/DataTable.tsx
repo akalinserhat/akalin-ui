@@ -1626,6 +1626,7 @@ const DataTable = <T extends Record<string, any>>({
                         <td
                           key={colId}
                           title={tooltipText}
+                          className={shouldStick ? 'data-table-sticky-cell' : undefined}
                           style={{
                             padding: isActionCol ? '8px 12px' : '12px 16px',
                             textAlign: isActionCol ? 'right' : (col.align || 'left'),
@@ -1634,7 +1635,6 @@ const DataTable = <T extends Record<string, any>>({
                             fontSize: '13.5px',
                             position: shouldStick ? 'sticky' : undefined,
                             right: shouldStick ? 0 : undefined,
-                            background: shouldStick ? 'var(--surface-card)' : undefined,
                             boxShadow: shouldStick ? '-4px 0 10px rgba(0,0,0,0.04)' : undefined,
                             zIndex: shouldStick ? 2 : undefined,
                             ...col.cellStyle,
@@ -1780,6 +1780,12 @@ const DataTable = <T extends Record<string, any>>({
           border-bottom: 1px solid var(--border-color);
           color: var(--text-primary);
           transition: background-color 0.15s ease;
+        }
+        .premium-table tbody td.data-table-sticky-cell {
+          background-color: var(--surface-card);
+        }
+        .premium-table tbody tr:nth-child(even) td {
+          background-color: var(--surface-ground);
         }
         .premium-table tbody tr:last-child td {
           border-bottom: none;
