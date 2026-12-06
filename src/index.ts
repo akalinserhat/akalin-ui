@@ -190,7 +190,13 @@ export {
 export { default as TutarView, type TutarViewProps } from './components/customs/view/TutarView';
 export { default as PhoneView, type PhoneViewProps } from './components/customs/view/PhoneView';
 export { default as IbanView, type IbanViewProps } from './components/customs/view/IbanView';
-export { default as ParaBirimiView, type ParaBirimiViewProps } from './components/customs/view/ParaBirimiView';
+export {
+  default as ParaBirimiView,
+  resolveCurrencyMeta,
+  type ParaBirimiViewProps,
+  type CurrencySymbolPosition,
+  type ResolvedCurrencyMeta
+} from './components/customs/view/ParaBirimiView';
 export { default as CurrencyIcon, type CurrencyIconProps } from './components/customs/view/CurrencyIcon';
 export { default as BaseDetailDialog } from './components/dialog/BaseDetailDialog';
 export { default as AlertDialog, type AlertDialogProps } from './components/dialog/AlertDialog';
