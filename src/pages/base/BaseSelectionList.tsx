@@ -175,6 +175,61 @@ const getBackendQueryForTerm = (term: string): string => {
   return parts.reduce((longest, curr) => (curr.length > longest.length ? curr : longest), '');
 };
 
+const getItemCompletionToken = (item: any, searchType: string | undefined, fallbackKey: string | number): string => {
+  if (!item || typeof item !== 'object') return String(fallbackKey);
+  const pickFirst = (vals: any[]) => {
+    for (const v of vals) {
+      if (v !== undefined && v !== null && String(v).trim() !== '') {
+        return String(v).trim();
+      }
+    }
+    return '';
+  };
+
+  if (searchType === 'Ad' || searchType === 'UrunAdi') {
+    const found = pickFirst([item.ad, item.adi, item.adUnvan, item.urunAdi, item.tanim, item.name, item.kod]);
+    if (found) return found;
+  } else if (searchType === 'Barkod') {
+    const found = pickFirst([item.barkod, item.kod]);
+    if (found) return found;
+  } else if (searchType === 'UreticiKodu') {
+    const found = pickFirst([item.ureticiKodu, item.kod]);
+    if (found) return found;
+  } else if (searchType === 'Grup') {
+    const found = pickFirst([item.grupAdi, item.kod]);
+    if (found) return found;
+  }
+
+  const defaultFound = pickFirst([
+    item.kod,
+    item.kodu,
+    item.urunKodu,
+    item.belgeNo,
+    item.ad,
+    item.adUnvan,
+    item.name,
+    item.tanim
+  ]);
+  return defaultFound || String(fallbackKey);
+};
+
+const buildCompletedGlobalSearchTerm = (currentValue: string, token: string): string => {
+  const trimmed = currentValue.trim();
+  if (!trimmed) return token;
+  if (!trimmed.includes(',')) return token;
+
+  const rawParts = trimmed.split(',');
+  const prefixParts = rawParts
+    .slice(0, -1)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const lowerToken = token.toLocaleLowerCase('tr-TR');
+  const alreadyExists = prefixParts.some((p) => p.toLocaleLowerCase('tr-TR') === lowerToken);
+  const nextParts = alreadyExists ? prefixParts : [...prefixParts, token];
+  return nextParts.join(', ');
+};
+
 const BaseSelectionList = <T extends Record<string, any> = any>({
   // BasePage props
   inModal = true,
@@ -589,17 +644,33 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
     }
   }, [currentData, autoSelectFirstRow, initialSelectedId, selectedIds, location?.state, resolveItemKey, notifySelectionChange]);
 
-  // Satır Tıklama (Tekil Tıklama & CTRL ile Çoklu Seçim)
+  // Satır Tıklama (Tekil Tıklama & CTRL/CMD ile Çoklu Seçim + Kısmi Arama Tamamlama)
   const handleRowClick = useCallback((item: T, e: React.MouseEvent) => {
     const isCtrlOrCmd = e.ctrlKey || e.metaKey;
     const currentIndex = currentData.findIndex(d => resolveItemKey(d) === resolveItemKey(item));
+    const globalState = (typeof window !== 'undefined' ? (window as any).__GLOBAL_SEARCH_STATE__ : null) || {};
+    const currentGlobalSearch = String(globalState.value ?? '').trim();
+    const shouldCompleteGlobalSearch = Boolean(
+      isCtrlOrCmd && syncWithGlobalSearch && currentGlobalSearch.length > 0 && typeof window !== 'undefined'
+    );
+
+    if (shouldCompleteGlobalSearch) {
+      const searchType = String(globalState.searchType || globalState.type || 'Tumu');
+      const token = getItemCompletionToken(item, searchType, resolveItemKey(item));
+      if (token) {
+        const nextTerm = buildCompletedGlobalSearchTerm(String(globalState.value ?? ''), token);
+        window.dispatchEvent(new CustomEvent('set-global-search-term', { detail: nextTerm }));
+      }
+    }
 
     if (effectiveIsMultiSelect) {
       setInternalSelectedMap(prev => {
         const next = new Map(isCtrlOrCmd ? prev : undefined);
         const key = resolveItemKey(item);
 
-        if (isCtrlOrCmd) {
+        if (shouldCompleteGlobalSearch) {
+          next.set(key, item);
+        } else if (isCtrlOrCmd) {
           // CTRL basılıyken: Tıklandıkça seçim eklenir / kaldırılır
           if (next.has(key)) {
             next.delete(key);
@@ -640,7 +711,7 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
     if (onRowClick) {
       onRowClick(item, e);
     }
-  }, [effectiveIsMultiSelect, currentData, resolveItemKey, notifySelectionChange, onRowClick]);
+  }, [effectiveIsMultiSelect, syncWithGlobalSearch, currentData, resolveItemKey, notifySelectionChange, onRowClick]);
 
   // Çift Tıklama (Hızlı Seçim ve Onaylama)
   const handleRowDoubleClick = useCallback((item: T, e: React.MouseEvent) => {
