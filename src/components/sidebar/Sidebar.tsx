@@ -22,6 +22,19 @@ const renderBadgeElement = (badge?: SidebarBadge) => {
   );
 };
 
+const findSiblingIds = (itemList: SidebarItem[], targetId: string): string[] | null => {
+  if (itemList.some((item) => item.id === targetId)) {
+    return itemList.map((item) => item.id);
+  }
+  for (const item of itemList) {
+    if (item.children && item.children.length > 0) {
+      const found = findSiblingIds(item.children, targetId);
+      if (found) return found;
+    }
+  }
+  return null;
+};
+
 export const Sidebar: React.FC<SidebarProps> = ({
   items,
   isCollapsed = false,
@@ -166,13 +179,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
     };
   }, [isOpenMobile, onCloseMobile, closeFlyout]);
 
-  // Toggle Accordion Group in Expanded Mode
+  // Toggle Accordion Group in Expanded Mode (collapse sibling groups when expanding)
   const toggleGroup = (groupId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setExpandedGroupIds((prev) => ({
-      ...prev,
-      [groupId]: !prev[groupId]
-    }));
+    setExpandedGroupIds((prev) => {
+      const willExpand = !prev[groupId];
+      if (!willExpand) {
+        return {
+          ...prev,
+          [groupId]: false
+        };
+      }
+
+      const next = { ...prev };
+      const siblingIds = findSiblingIds(items, groupId);
+      if (siblingIds) {
+        for (const id of siblingIds) {
+          if (id !== groupId) {
+            next[id] = false;
+          }
+        }
+      }
+      next[groupId] = true;
+      return next;
+    });
   };
 
   // Search Filter Logic
