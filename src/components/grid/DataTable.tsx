@@ -20,6 +20,7 @@ export interface Column<T = any> {
   maxWidth?: string | number;
   style?: React.CSSProperties;
   cellStyle?: React.CSSProperties;
+  resizable?: boolean;
   render?: (item: T, index: number, tableActions: any) => React.ReactNode;
 }
 
@@ -49,6 +50,7 @@ export interface DataTableProps<T> {
   mobileCardRender?: (item: T, index: number, tableActions: any) => React.ReactNode;
   tableActions?: any;
   enableColumnManagement?: boolean;
+  enableColumnResize?: boolean;
   totalCount?: number;
   stickyActionColumn?: boolean;
   hiddenRowIds?: (string | number)[];
@@ -92,6 +94,7 @@ const DataTable = <T extends Record<string, any>>({
   mobileCardRender,
   tableActions = {},
   enableColumnManagement = false,
+  enableColumnResize = true,
   totalCount: propTotalCount,
   stickyActionColumn = false,
   hiddenRowIds = [],
@@ -223,6 +226,67 @@ const DataTable = <T extends Record<string, any>>({
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   const [draggedColId, setDraggedColId] = useState<string | null>(null);
   const [dragOverColId, setDragOverColId] = useState<string | null>(null);
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
+  const [resizingColId, setResizingColId] = useState<string | null>(null);
+  const justResizedRef = useRef(false);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      resizeCleanupRef.current?.();
+    };
+  }, []);
+
+  const handleColumnResizeStart = useCallback((e: React.MouseEvent, colId: string, minWidth?: string | number) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const thElement = (e.currentTarget as HTMLElement).closest('th');
+    if (!thElement) return;
+
+    const startX = e.clientX;
+    const startWidth = thElement.getBoundingClientRect().width;
+    let parsedMinWidth = 48;
+    if (typeof minWidth === 'number') {
+      parsedMinWidth = Math.max(48, minWidth);
+    } else if (typeof minWidth === 'string' && minWidth.endsWith('px')) {
+      parsedMinWidth = Math.max(48, parseFloat(minWidth) || 48);
+    }
+
+    setResizingColId(colId);
+    justResizedRef.current = true;
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      const delta = moveEvent.clientX - startX;
+      const nextWidth = Math.round(Math.max(parsedMinWidth, startWidth + delta));
+      setColumnWidths(prev => (prev[colId] === nextWidth ? prev : { ...prev, [colId]: nextWidth }));
+    };
+
+    const cleanup = () => {
+      document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseup', onMouseUp);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect;
+      setResizingColId(null);
+      resizeCleanupRef.current = null;
+      setTimeout(() => {
+        justResizedRef.current = false;
+      }, 0);
+    };
+
+    const onMouseUp = () => {
+      cleanup();
+    };
+
+    resizeCleanupRef.current?.();
+    resizeCleanupRef.current = cleanup;
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseup', onMouseUp);
+  }, []);
 
   useEffect(() => {
     const currentIds = columns.map((col, idx) => col.id || col.accessor || idx.toString());
@@ -296,6 +360,13 @@ const DataTable = <T extends Record<string, any>>({
     let hasExplicitWidth = false;
     for (const { col, id } of activeColumns) {
       const isAction = id === 'actions' || id === 'action' || id === 'islemler' || id === 'islem' || col.id === 'actions';
+      const resizedWidth = enableColumnResize ? columnWidths[id] : undefined;
+      if (resizedWidth !== undefined) {
+        total += resizedWidth;
+        hasExplicitWidth = true;
+        continue;
+      }
+
       const mw = col.style?.minWidth || col.minWidth;
       const w = col.style?.width || col.width;
 
@@ -319,7 +390,7 @@ const DataTable = <T extends Record<string, any>>({
       }
     }
     return hasExplicitWidth && total > 0 ? `${total}px` : '100%';
-  }, [activeColumns]);
+  }, [activeColumns, enableColumnResize, columnWidths]);
 
 
   const toggleColumn = (id: string) => {
@@ -747,6 +818,7 @@ const DataTable = <T extends Record<string, any>>({
   }, [sortedData]);
 
   const handleSort = (column: Column<T>, e: React.MouseEvent) => {
+    if (justResizedRef.current) return;
     const targetField = column.accessor || column.id;
     if (!column.sortable || !targetField) return;
 
@@ -1132,6 +1204,8 @@ const DataTable = <T extends Record<string, any>>({
                 {activeColumns.map(({ col, id }, idx) => {
                   const isActionCol = col.id === 'actions' || col.id === 'action' || col.accessor === 'actions' || col.id === 'islemler' || col.id === 'islem' || col.accessor === 'islemler' || col.accessor === 'islem';
                   const shouldStick = stickyActionColumn && isActionCol;
+                  const resizedWidth = enableColumnResize ? columnWidths[id] : undefined;
+                  const canResize = enableColumnResize && !isActionCol && col.resizable !== false;
                   return (
                     <th
                       key={id}
@@ -1178,10 +1252,11 @@ const DataTable = <T extends Record<string, any>>({
                         zIndex: shouldStick ? 12 : undefined,
                         transition: 'background 0.2s, boxShadow 0.2s',
                         borderBottom: '1px solid var(--glass-border)',
-                        width: col.style?.width || col.width,
-                        minWidth: col.style?.minWidth || col.minWidth || (col.width && typeof col.width === 'string' && !col.width.includes('%') ? col.width : undefined) || (isActionCol ? '60px' : undefined),
-                        maxWidth: col.style?.maxWidth || col.maxWidth,
-                        ...col.style
+                        ...col.style,
+                        width: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.width || col.width),
+                        minWidth: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.minWidth || col.minWidth || (col.width && typeof col.width === 'string' && !col.width.includes('%') ? col.width : undefined) || (isActionCol ? '60px' : undefined)),
+                        maxWidth: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.maxWidth || col.maxWidth),
+                        ...(resizedWidth !== undefined ? { overflow: 'hidden', textOverflow: 'ellipsis' } : {})
                       }}
                       className={col.sortable ? 'sortable-header' : ''}
                     >
@@ -1272,6 +1347,24 @@ const DataTable = <T extends Record<string, any>>({
                             </button>
                           )}
                         </>
+                      )}
+                      {canResize && (
+                        <div
+                          role="separator"
+                          aria-orientation="vertical"
+                          onMouseDown={(e) => handleColumnResizeStart(e, id, col.style?.minWidth || col.minWidth)}
+                          onClick={(e) => e.stopPropagation()}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            setColumnWidths(prev => {
+                              if (prev[id] === undefined) return prev;
+                              const next = { ...prev };
+                              delete next[id];
+                              return next;
+                            });
+                          }}
+                          className={`data-table-resize-handle ${resizingColId === id ? 'resizing' : ''}`}
+                        />
                       )}
                     </th>
                   );
@@ -1414,6 +1507,7 @@ const DataTable = <T extends Record<string, any>>({
                         const isActionCol = col.id === 'actions' || col.id === 'action' || col.accessor === 'actions' || col.id === 'islemler' || col.id === 'islem' || col.accessor === 'islemler' || col.accessor === 'islem';
                         const isTreeCol = enableTreeView && (colId === effectiveTreeColId);
                         const shouldStick = stickyActionColumn && isActionCol;
+                        const resizedWidth = enableColumnResize ? columnWidths[colId] : undefined;
                         const cellValue = col.render ? col.render(item, index, mergedTableActions) : item[col.accessor || ''];
                         const tooltipText = typeof cellValue === 'string' ? cellValue : undefined;
 
@@ -1432,10 +1526,11 @@ const DataTable = <T extends Record<string, any>>({
                             background: shouldStick ? 'var(--bg-primary)' : undefined,
                             boxShadow: shouldStick ? '-4px 0 8px rgba(0,0,0,0.03)' : undefined,
                             zIndex: shouldStick ? 2 : undefined,
-                            width: col.style?.width || col.width,
-                            minWidth: col.style?.minWidth || col.minWidth || (col.width && typeof col.width === 'string' && !col.width.includes('%') ? col.width : undefined) || (isActionCol ? '60px' : undefined),
-                            maxWidth: col.style?.maxWidth || col.maxWidth,
-                            ...col.cellStyle
+                            ...col.cellStyle,
+                            width: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.width || col.width),
+                            minWidth: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.minWidth || col.minWidth || (col.width && typeof col.width === 'string' && !col.width.includes('%') ? col.width : undefined) || (isActionCol ? '60px' : undefined)),
+                            maxWidth: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.maxWidth || col.maxWidth),
+                            ...(resizedWidth !== undefined ? { overflow: 'hidden', textOverflow: 'ellipsis' } : {})
                           }}
                         >
                           {isTreeCol ? (
@@ -1592,6 +1687,35 @@ const DataTable = <T extends Record<string, any>>({
         }
         .table-row-hover:hover td {
           background-color: var(--hover-bg);
+        }
+        .data-table-resize-handle {
+          position: absolute;
+          top: 0;
+          right: 0;
+          bottom: 0;
+          width: 6px;
+          cursor: col-resize;
+          user-select: none;
+          z-index: 3;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .data-table-resize-handle::after {
+          content: '';
+          width: 2px;
+          height: 50%;
+          border-radius: 1px;
+          background: transparent;
+          transition: background-color 0.15s ease, height 0.15s ease;
+        }
+        th:hover .data-table-resize-handle::after {
+          background: var(--glass-border);
+        }
+        .data-table-resize-handle:hover::after,
+        .data-table-resize-handle.resizing::after {
+          height: 75%;
+          background: var(--accent-primary);
         }
         /* Custom Ultra-Sleek Scrollbar for DataTable */
         .data-table-container::-webkit-scrollbar {
