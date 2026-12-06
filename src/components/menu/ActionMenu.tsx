@@ -1,3 +1,8 @@
+/**
+ * @file ActionMenu.tsx
+ * @description Satır içi ve başlık aksiyonları için Material Design 3 uyumlu açılır işlem menüsü (3 nokta veya bölünmüş/split buton) bileşenidir.
+ * Portal tabanlı konumlandırma, varsayılan aksiyon desteği ve özelleştirilebilir tetikleyici ikon/etiket yapısını yönetir.
+ */
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreVertical } from 'lucide-react';
@@ -283,7 +288,7 @@ const ActionMenu: React.FC<ActionMenuProps> = ({
         >
           {effectiveIcon && <span className="action-menu-btn-icon">{effectiveIcon}</span>}
           {effectiveLabel && <span className="action-menu-trigger-label">{effectiveLabel}</span>}
-          {triggerIcon !== undefined && !effectiveIcon ? triggerIcon : <MoreVertical size={18} />}
+          {!effectiveIcon && <MoreVertical size={18} />}
         </button>
       )}
 
