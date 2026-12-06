@@ -86,6 +86,95 @@ export interface BaseSelectionListProps<T extends Record<string, any> = any>
   dataTableProps?: Partial<DataTableProps<T>>;
 }
 
+const extractSearchItems = <T,>(res: any): { items: T[]; totalCount?: number } => {
+  if (Array.isArray(res)) {
+    return { items: res, totalCount: res.length };
+  }
+  const items: T[] = res?.data || res?.items || res?.veriler || [];
+  const totalCount = res?.totalCount ?? res?.total ?? res?.toplam;
+  return { items, totalCount };
+};
+
+const getItemSearchableStrings = (item: any, searchType?: string): string[] => {
+  if (!item || typeof item !== 'object') return [];
+  const pushVal = (arr: string[], val: any) => {
+    if (typeof val === 'string' || typeof val === 'number') {
+      const s = String(val).trim();
+      if (s) arr.push(s);
+    }
+  };
+
+  const results: string[] = [];
+  if (searchType === 'Kod' || searchType === 'UrunKodu') {
+    pushVal(results, item.kod);
+    pushVal(results, item.kodu);
+    pushVal(results, item.urunKodu);
+    if (results.length > 0) return results;
+  } else if (searchType === 'Ad' || searchType === 'UrunAdi') {
+    pushVal(results, item.ad);
+    pushVal(results, item.adi);
+    pushVal(results, item.adUnvan);
+    pushVal(results, item.urunAdi);
+    pushVal(results, item.tanim);
+    pushVal(results, item.name);
+    if (results.length > 0) return results;
+  } else if (searchType === 'Barkod') {
+    pushVal(results, item.barkod);
+    if (results.length > 0) return results;
+  } else if (searchType === 'UreticiKodu') {
+    pushVal(results, item.ureticiKodu);
+    if (results.length > 0) return results;
+  } else if (searchType === 'Grup') {
+    pushVal(results, item.grupAdi);
+    if (results.length > 0) return results;
+  }
+
+  for (const [key, val] of Object.entries(item)) {
+    const lowerKey = key.toLowerCase();
+    if (lowerKey.includes('url') || lowerKey.includes('resim')) continue;
+    pushVal(results, val);
+  }
+  return results;
+};
+
+const matchesSearchTerm = (item: any, term: string, searchType?: string): boolean => {
+  const trimmed = term.trim();
+  if (!trimmed || trimmed === '*') return true;
+
+  const candidates = getItemSearchableStrings(item, searchType).map((s) =>
+    s.toLocaleLowerCase('tr-TR')
+  );
+  if (candidates.length === 0) return false;
+
+  const lowerTerm = trimmed.toLocaleLowerCase('tr-TR');
+  if (lowerTerm.includes('*')) {
+    const escaped = lowerTerm
+      .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '.*');
+    const regex = new RegExp(`^${escaped}$`);
+    return candidates.some((c) => regex.test(c));
+  }
+
+  return candidates.some((c) => c.startsWith(lowerTerm));
+};
+
+const isExactMatchTerm = (item: any, term: string, searchType?: string): boolean => {
+  const lowerTerm = term.trim().toLocaleLowerCase('tr-TR');
+  if (!lowerTerm || lowerTerm.includes('*')) return false;
+  return getItemSearchableStrings(item, searchType).some(
+    (s) => s.toLocaleLowerCase('tr-TR') === lowerTerm
+  );
+};
+
+const getBackendQueryForTerm = (term: string): string => {
+  const trimmed = term.trim();
+  if (!trimmed || trimmed === '*') return '';
+  if (!trimmed.includes('*')) return trimmed;
+  const parts = trimmed.split('*').filter((p) => p.length > 0);
+  if (parts.length === 0) return '';
+  return parts.reduce((longest, curr) => (curr.length > longest.length ? curr : longest), '');
+};
+
 const BaseSelectionList = <T extends Record<string, any> = any>({
   // BasePage props
   inModal = true,
@@ -181,6 +270,8 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
 
   const effectiveInitialSearchRef = useRef(effectiveInitialSearch);
   const isInitialSearchPendingRef = useRef<boolean>(Boolean(effectiveInitialSearch));
+  const pinnedKeysRef = useRef<Set<string | number>>(new Set());
+  const pendingPinnedAutoSelectRef = useRef<boolean>(false);
 
   useEffect(() => {
     effectiveInitialSearchRef.current = effectiveInitialSearch;
@@ -229,26 +320,164 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
     };
   }, [syncWithGlobalSearch]);
 
+  // Anahtar Çözümleme
+  const resolveItemKey = useCallback((item: T): string | number => {
+    if (keyExtractor) return keyExtractor(item);
+    if (selectionKey) {
+      if (typeof selectionKey === 'function') return selectionKey(item);
+      return item[selectionKey];
+    }
+    return item?.id ?? item?.Id ?? item?.kod ?? item?.key ?? JSON.stringify(item);
+  }, [keyExtractor, selectionKey]);
+
   const effectiveFetchData = useMemo(() => {
     if (!fetchData) return undefined;
-    return (args: FetchDataArgs) => {
-      if (
+    return async (args: FetchDataArgs) => {
+      const effectiveArgs: FetchDataArgs =
         isInitialSearchPendingRef.current &&
         effectiveInitialSearchRef.current &&
         (!args.aramaData || !args.aramaData.value)
-      ) {
+          ? {
+              ...args,
+              aramaData: {
+                ...(args.aramaData || { type: 'Tumu', startDate: '', endDate: '' }),
+                value: effectiveInitialSearchRef.current,
+                displayValue: effectiveInitialSearchRef.current
+              }
+            }
+          : args;
+
+      const rawSearch = String(effectiveArgs.aramaData?.value ?? '').trim();
+      const hasMultiOrWildcard = rawSearch.includes(',') || rawSearch.includes('*');
+
+      if (!hasMultiOrWildcard) {
+        pinnedKeysRef.current = new Set();
+        pendingPinnedAutoSelectRef.current = false;
+        return fetchData(effectiveArgs);
+      }
+
+      const terms = rawSearch
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+
+      if (terms.length === 0) {
+        pinnedKeysRef.current = new Set();
+        pendingPinnedAutoSelectRef.current = false;
         return fetchData({
-          ...args,
+          ...effectiveArgs,
           aramaData: {
-            ...(args.aramaData || { type: 'Tumu', startDate: '', endDate: '' }),
-            value: effectiveInitialSearchRef.current,
-            displayValue: effectiveInitialSearchRef.current
+            ...(effectiveArgs.aramaData || { type: 'Tumu', startDate: '', endDate: '' }),
+            value: '',
+            displayValue: ''
           }
         });
       }
-      return fetchData(args);
+
+      const searchType = effectiveArgs.aramaData?.type;
+      const buildArgsForTerm = (term: string, pageNum: number, customPageSize?: number): FetchDataArgs => {
+        const backendQuery = getBackendQueryForTerm(term);
+        return {
+          ...effectiveArgs,
+          page: pageNum,
+          pageSize: customPageSize ?? effectiveArgs.pageSize,
+          aramaData: {
+            ...(effectiveArgs.aramaData || { type: 'Tumu', startDate: '', endDate: '' }),
+            value: backendQuery,
+            displayValue: backendQuery
+          }
+        };
+      };
+
+      if (terms.length === 1) {
+        const singleTerm = terms[0];
+        pinnedKeysRef.current = new Set();
+        pendingPinnedAutoSelectRef.current = false;
+        const isWildcard = singleTerm !== '*' && singleTerm.includes('*');
+        const reqPageSize = isWildcard ? Math.max(effectiveArgs.pageSize || 50, 200) : effectiveArgs.pageSize;
+        const res = await fetchData(buildArgsForTerm(singleTerm, effectiveArgs.page || 1, reqPageSize));
+        const { items, totalCount: rawTotal } = extractSearchItems<T>(res);
+        const filtered = singleTerm === '*'
+          ? items
+          : items.filter((item) => matchesSearchTerm(item, singleTerm, searchType));
+        return {
+          data: filtered,
+          totalCount: singleTerm === '*' ? (rawTotal ?? filtered.length) : filtered.length
+        };
+      }
+
+      // Çoklu terim (virgül ile ayrılmış): Önceki terimler listenin başında sabitlenir ve seçilir; son terim alt listeyi filtreler
+      const pinnedTerms = terms.slice(0, -1);
+      const filterTerm = terms[terms.length - 1];
+      const currentPage = effectiveArgs.page || 1;
+      const isFilterWildcard = filterTerm !== '*' && filterTerm.includes('*');
+      const filterPageSize = isFilterWildcard
+        ? Math.max(effectiveArgs.pageSize || 50, 200)
+        : effectiveArgs.pageSize;
+
+      if (currentPage > 1) {
+        const filterRes = await fetchData(buildArgsForTerm(filterTerm, currentPage, filterPageSize));
+        const { items: filterItemsRaw, totalCount: filterTotal } = extractSearchItems<T>(filterRes);
+        const filteredOther = filterItemsRaw.filter((item) => {
+          const key = resolveItemKey(item);
+          if (pinnedKeysRef.current.has(key)) return false;
+          return matchesSearchTerm(item, filterTerm, searchType);
+        });
+        return {
+          data: filteredOther,
+          totalCount: filterTotal ?? filteredOther.length
+        };
+      }
+
+      const [pinnedResponses, filterRes] = await Promise.all([
+        Promise.all(
+          pinnedTerms.map((term) => {
+            const isTermWildcard = term !== '*' && term.includes('*');
+            return fetchData(buildArgsForTerm(term, 1, isTermWildcard ? 200 : 50));
+          })
+        ),
+        fetchData(buildArgsForTerm(filterTerm, 1, filterPageSize))
+      ]);
+
+      const pinnedList: T[] = [];
+      const newPinnedKeys = new Set<string | number>();
+
+      pinnedResponses.forEach((res, idx) => {
+        const term = pinnedTerms[idx];
+        const { items } = extractSearchItems<T>(res);
+        const matched = items.filter((item) => matchesSearchTerm(item, term, searchType));
+        const candidates = matched.length > 0 ? matched : items;
+        candidates.sort((a, b) => {
+          const aExact = isExactMatchTerm(a, term, searchType) ? 0 : 1;
+          const bExact = isExactMatchTerm(b, term, searchType) ? 0 : 1;
+          return aExact - bExact;
+        });
+        candidates.forEach((item) => {
+          const key = resolveItemKey(item);
+          if (!newPinnedKeys.has(key)) {
+            newPinnedKeys.add(key);
+            pinnedList.push(item);
+          }
+        });
+      });
+
+      pinnedKeysRef.current = newPinnedKeys;
+      pendingPinnedAutoSelectRef.current = newPinnedKeys.size > 0;
+
+      const { items: filterItemsRaw, totalCount: filterTotal } = extractSearchItems<T>(filterRes);
+      const filteredOther = filterItemsRaw.filter((item) => {
+        const key = resolveItemKey(item);
+        if (newPinnedKeys.has(key)) return false;
+        return matchesSearchTerm(item, filterTerm, searchType);
+      });
+
+      const combined = [...pinnedList, ...filteredOther];
+      return {
+        data: combined,
+        totalCount: filterTerm === '*' ? ((filterTotal ?? filteredOther.length) + pinnedList.length) : combined.length
+      };
     };
-  }, [fetchData]);
+  }, [fetchData, resolveItemKey]);
 
   // Sayfa açıldığında DataTable konteynerine odaklan
   useEffect(() => {
@@ -260,28 +489,41 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
     return () => clearTimeout(timer);
   }, []);
 
-  // Anahtar Çözümleme
-  const resolveItemKey = useCallback((item: T): string | number => {
-    if (keyExtractor) return keyExtractor(item);
-    if (selectionKey) {
-      if (typeof selectionKey === 'function') return selectionKey(item);
-      return item[selectionKey];
-    }
-    return item?.id ?? item?.Id ?? item?.kod ?? item?.key ?? JSON.stringify(item);
-  }, [keyExtractor, selectionKey]);
-
   // Tabloda O an Yüklü Veri Takibi
   const [currentData, setCurrentData] = useState<T[]>(data || []);
   useEffect(() => {
     if (data) setCurrentData(data);
   }, [data]);
 
+  // Seçim Değişikliğini Dışarı Bildirme
+  const notifySelectionChange = useCallback((newMap: Map<string | number, T>) => {
+    if (onSelectionChange) {
+      onSelectionChange(Array.from(newMap.values()), Array.from(newMap.keys()));
+    }
+  }, [onSelectionChange]);
+
   const handleDataChange = useCallback((newData: T[]) => {
     setCurrentData(newData);
+    if (pendingPinnedAutoSelectRef.current && pinnedKeysRef.current.size > 0) {
+      pendingPinnedAutoSelectRef.current = false;
+      const next = new Map<string | number, T>();
+      for (const item of newData) {
+        const key = resolveItemKey(item);
+        if (pinnedKeysRef.current.has(key)) {
+          next.set(key, item);
+          if (!effectiveIsMultiSelect) break;
+        }
+      }
+      if (next.size > 0) {
+        setInternalSelectedMap(next);
+        notifySelectionChange(next);
+        lastClickedIndexRef.current = 0;
+      }
+    }
     if (onDataChange) {
       onDataChange(newData);
     }
-  }, [onDataChange]);
+  }, [onDataChange, resolveItemKey, effectiveIsMultiSelect, notifySelectionChange]);
 
   // Seçili Kayıtlar Map'i
   const [internalSelectedMap, setInternalSelectedMap] = useState<Map<string | number, T>>(() => {
@@ -318,13 +560,6 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
       });
     }
   }, [selectedIds, selectedItems, currentData, resolveItemKey]);
-
-  // Seçim Değişikliğini Dışarı Bildirme
-  const notifySelectionChange = useCallback((newMap: Map<string | number, T>) => {
-    if (onSelectionChange) {
-      onSelectionChange(Array.from(newMap.values()), Array.from(newMap.keys()));
-    }
-  }, [onSelectionChange]);
 
   // Açılışta veya veri yüklendiğinde ilk satırı (veya hedeflenen satırı) otomatik seç
   useEffect(() => {
