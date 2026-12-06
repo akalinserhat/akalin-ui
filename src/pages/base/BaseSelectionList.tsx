@@ -956,7 +956,8 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
         <div className="base-selection-list-footer flex items-center justify-between p-12 mt-auto border-t border-subtle bg-surface">
           <div className="flex items-center gap-12 text-13 text-secondary">
             {effectiveIsMultiSelect && selectedCount > 0 ? (
-              <span className="font-medium text-primary">
+              <span className="base-selection-count-badge">
+                <Check size={13} />
                 {t('auto_secili_kayit_sayisi', '{{count}} kayıt seçildi', { count: selectedCount })}
               </span>
             ) : (

@@ -232,17 +232,62 @@ input[type="number"] {
   /* Eski haline dönüş (alttaki row-selected görünür) */
 }
 
-/* Row Selection (Keyboard Navigation) */
+/* Row Selection (Keyboard Navigation & BaseSelectionList) */
 .row-selected {
-  background-color: var(--accent-light) !important;
+  background-color: color-mix(in srgb, var(--accent-primary) 16%, transparent) !important;
   scroll-margin-top: 140px;
   /* Daha fazla nefes alma boşluğu (Grup başlıkları tam görünsün) */
   scroll-margin-bottom: 80px;
   /* Aşağı kaydırırken daha erken scroll yapsın */
 }
 
+.row-selected td {
+  background-color: color-mix(in srgb, var(--accent-primary) 16%, transparent) !important;
+}
+
+.row-selected:hover td {
+  background-color: color-mix(in srgb, var(--accent-primary) 24%, transparent) !important;
+}
+
 .row-selected td:first-child {
   box-shadow: inset 4px 0 0 var(--accent-primary);
+}
+
+.base-selection-list-page .row-selected td {
+  background-color: color-mix(in srgb, var(--accent-primary) 20%, transparent) !important;
+  border-top: 1px solid color-mix(in srgb, var(--accent-primary) 45%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent-primary) 45%, transparent);
+}
+
+.base-selection-list-page .row-selected:hover td {
+  background-color: color-mix(in srgb, var(--accent-primary) 28%, transparent) !important;
+}
+
+.base-selection-list-page .row-selected td:first-child {
+  box-shadow: inset 5px 0 0 var(--accent-primary);
+}
+
+.base-selection-list-page .row-selected td:last-child {
+  box-shadow: inset -2px 0 0 color-mix(in srgb, var(--accent-primary) 35%, transparent);
+}
+
+.base-selection-list-page .card.row-selected {
+  background-color: color-mix(in srgb, var(--accent-primary) 16%, transparent) !important;
+  border-color: var(--accent-primary) !important;
+  box-shadow: 0 0 0 1px var(--accent-primary), 0 4px 14px color-mix(in srgb, var(--accent-primary) 20%, transparent);
+}
+
+.base-selection-count-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-primary);
+  background-color: color-mix(in srgb, var(--accent-primary) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent);
 }
 
 /* Urun ve Hizmet Form - Tab Content Min Height */
