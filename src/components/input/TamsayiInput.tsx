@@ -15,6 +15,10 @@ export interface TamsayiInputProps {
     placeholder?: string;
     allowNegative?: boolean;
     suffix?: string;
+    showStepper?: boolean;
+    min?: number;
+    max?: number;
+    step?: number;
 }
 
 const TamsayiInput: React.FC<TamsayiInputProps> = ({
@@ -26,6 +30,10 @@ const TamsayiInput: React.FC<TamsayiInputProps> = ({
     placeholder = '0',
     allowNegative = false,
     suffix = '',
+    showStepper = true,
+    min,
+    max,
+    step = 1,
 }) => {
     return (
         <BaseNumericInput
@@ -38,6 +46,10 @@ const TamsayiInput: React.FC<TamsayiInputProps> = ({
             allowNegative={allowNegative}
             suffix={suffix}
             placeholder={placeholder}
+            showStepper={showStepper}
+            min={min}
+            max={max}
+            step={step}
         />
     );
 };

@@ -5,6 +5,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { Minus, Plus } from 'lucide-react';
 import BaseInput from './BaseInput';
 
 export interface BaseNumericInputProps {
@@ -17,6 +18,10 @@ export interface BaseNumericInputProps {
     allowNegative?: boolean;
     suffix?: string;
     placeholder?: string;
+    showStepper?: boolean;
+    min?: number;
+    max?: number;
+    step?: number;
 }
 
 const BaseNumericInput = ({ 
@@ -28,7 +33,11 @@ const BaseNumericInput = ({
     decimalScale = 2, 
     allowNegative = false,
     suffix = '',
-    placeholder = '0'
+    placeholder = '0',
+    showStepper = false,
+    min,
+    max,
+    step = 1
 }: BaseNumericInputProps) => {
     const [displayValue, setDisplayValue] = useState('');
     const [isFocused, setIsFocused] = useState(false);
@@ -139,12 +148,40 @@ const BaseNumericInput = ({
         }
     };
 
+    const clampValue = (val: number) => {
+        let next = val;
+        if (!allowNegative && next < 0) next = 0;
+        if (min !== undefined && next < min) next = min;
+        if (max !== undefined && next > max) next = max;
+        return next;
+    };
+
+    const handleStep = (direction: 1 | -1) => {
+        if (disabled) return;
+        const current = typeof value === 'number' && !isNaN(value) ? value : (min !== undefined ? min : 0);
+        const factor = Math.pow(10, decimalScale);
+        const rawNext = Math.round((current + direction * step) * factor) / factor;
+        const next = clampValue(rawNext);
+        setDisplayValue(formatValueForDisplay(next));
+        if (onChange) {
+            onChange({ target: { value: next } });
+        }
+    };
+
+    const currentNumeric = typeof value === 'number' && !isNaN(value) ? value : 0;
+    const isMinDisabled = disabled || (!allowNegative && currentNumeric <= 0) || (min !== undefined && currentNumeric <= min);
+    const isMaxDisabled = disabled || (max !== undefined && currentNumeric >= max);
+
     return (
         <BaseInput
             type="text"
             inputClassName={className ? `form-input ${className}` : "form-input"}
             style={style}
-            inputStyle={{ cursor: 'text', textAlign: 'right' }}
+            inputStyle={{
+                cursor: 'text',
+                textAlign: 'right',
+                ...(showStepper ? { paddingRight: '68px' } : {})
+            }}
             value={displayValue}
             onChange={handleChange}
             onFocus={handleFocus}
@@ -153,9 +190,39 @@ const BaseNumericInput = ({
             onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
                 if (e.key === 'Enter') {
                     (e.target as HTMLInputElement).blur();
+                } else if (showStepper && e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    handleStep(1);
+                } else if (showStepper && e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    handleStep(-1);
                 }
             }}
             disabled={disabled}
+            rightActions={showStepper ? (
+                <div className="numeric-stepper-group">
+                    <button
+                        type="button"
+                        className="numeric-stepper-btn"
+                        onClick={() => handleStep(-1)}
+                        disabled={isMinDisabled}
+                        tabIndex={-1}
+                        aria-label="Azalt"
+                    >
+                        <Minus size={13} />
+                    </button>
+                    <button
+                        type="button"
+                        className="numeric-stepper-btn"
+                        onClick={() => handleStep(1)}
+                        disabled={isMaxDisabled}
+                        tabIndex={-1}
+                        aria-label="Artır"
+                    >
+                        <Plus size={13} />
+                    </button>
+                </div>
+            ) : undefined}
         />
     );
 };

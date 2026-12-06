@@ -7862,3 +7862,38 @@ input[type="number"] {
   border-radius: var(--md3-shape-medium, 16px);
   border: 1px solid var(--glass-border);
 }
+
+/* Sayısal Stepper (- / +) Buton Grubu */
+.numeric-stepper-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--surface-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--md3-shape-small, 4px);
+  padding: 2px;
+}
+
+.numeric-stepper-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--md3-shape-small, 4px);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.numeric-stepper-btn:hover:not(:disabled) {
+  background: var(--accent-light);
+  color: var(--accent-primary);
+}
+
+.numeric-stepper-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
