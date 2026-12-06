@@ -175,7 +175,26 @@ const getBackendQueryForTerm = (term: string): string => {
   return parts.reduce((longest, curr) => (curr.length > longest.length ? curr : longest), '');
 };
 
-const getItemCompletionToken = (item: any, searchType: string | undefined, fallbackKey: string | number): string => {
+const matchesFieldValue = (val: string, term: string): boolean => {
+  const trimmed = term.trim();
+  if (!trimmed || trimmed === '*') return false;
+  const lowerVal = val.toLocaleLowerCase('tr-TR');
+  const lowerTerm = trimmed.toLocaleLowerCase('tr-TR');
+  if (lowerTerm.includes('*')) {
+    const escaped = lowerTerm
+      .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '.*');
+    return new RegExp(`^${escaped}$`).test(lowerVal);
+  }
+  return lowerVal.startsWith(lowerTerm);
+};
+
+const getItemCompletionToken = (
+  item: any,
+  searchType: string | undefined,
+  fallbackKey: string | number,
+  partialTerm?: string
+): string => {
   if (!item || typeof item !== 'object') return String(fallbackKey);
   const pickFirst = (vals: any[]) => {
     for (const v of vals) {
@@ -200,17 +219,38 @@ const getItemCompletionToken = (item: any, searchType: string | undefined, fallb
     if (found) return found;
   }
 
-  const defaultFound = pickFirst([
+  const orderedCandidates = [
     item.kod,
     item.kodu,
     item.urunKodu,
+    item.ureticiKodu,
+    item.barkod,
     item.belgeNo,
     item.ad,
     item.adUnvan,
+    item.adi,
     item.name,
-    item.tanim
-  ]);
-  return defaultFound || String(fallbackKey);
+    item.tanim,
+    item.grupAdi
+  ]
+    .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+    .map((v) => String(v).trim());
+
+  const cleanPartial = (partialTerm || '').trim();
+  if (cleanPartial && cleanPartial !== '*') {
+    const directMatch = orderedCandidates.find((val) => matchesFieldValue(val, cleanPartial));
+    if (directMatch) return directMatch;
+
+    const lowerPartial = cleanPartial.replace(/\*/g, '').toLocaleLowerCase('tr-TR');
+    if (lowerPartial) {
+      const containsMatch = orderedCandidates.find((val) =>
+        val.toLocaleLowerCase('tr-TR').includes(lowerPartial)
+      );
+      if (containsMatch) return containsMatch;
+    }
+  }
+
+  return orderedCandidates[0] || String(fallbackKey);
 };
 
 const buildCompletedGlobalSearchTerm = (currentValue: string, token: string): string => {
@@ -656,9 +696,13 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
 
     if (shouldCompleteGlobalSearch) {
       const searchType = String(globalState.searchType || globalState.type || 'Tumu');
-      const token = getItemCompletionToken(item, searchType, resolveItemKey(item));
+      const rawValue = String(globalState.value ?? '');
+      const lastPartialTerm = rawValue.includes(',')
+        ? (rawValue.split(',').pop() || '').trim()
+        : rawValue.trim();
+      const token = getItemCompletionToken(item, searchType, resolveItemKey(item), lastPartialTerm);
       if (token) {
-        const nextTerm = buildCompletedGlobalSearchTerm(String(globalState.value ?? ''), token);
+        const nextTerm = buildCompletedGlobalSearchTerm(rawValue, token);
         window.dispatchEvent(new CustomEvent('set-global-search-term', { detail: nextTerm }));
       }
     }
