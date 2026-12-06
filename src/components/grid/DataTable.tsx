@@ -1135,7 +1135,7 @@ const DataTable = <T extends Record<string, any>>({
   const reorderColWidth = (showRowOrderButtons && showRowIndex) ? '96px' : showRowOrderButtons ? '76px' : showRowIndex ? '60px' : '44px';
 
   return (
-    <div ref={containerRef} className="data-table-container flex flex-col flex-1 min-h-0" style={{ padding: 0, overflow: 'hidden', width: '100%', position: 'relative' }}>
+    <div ref={containerRef} className="data-table-container flex flex-col flex-1 min-h-0">
       {isMobile && mobileCardRender ? (
         <div 
           ref={scrollContainerRef}
@@ -1303,8 +1303,8 @@ const DataTable = <T extends Record<string, any>>({
               minWidth: tableMinWidth
             }}
           >
-            <thead style={{ position: 'sticky', top: 0, zIndex: 10, background: 'var(--bg-primary)', backdropFilter: 'blur(8px)' }}>
-              <tr style={{ borderBottom: '1px solid var(--glass-border)' }}>
+            <thead style={{ position: 'sticky', top: 0, zIndex: 10, background: 'var(--surface-secondary)', backdropFilter: 'blur(8px)' }}>
+              <tr>
                 {enableRowReorder && (
                   <th
                     style={{
@@ -1312,8 +1312,8 @@ const DataTable = <T extends Record<string, any>>({
                       minWidth: reorderColWidth,
                       padding: '8px 4px',
                       textAlign: 'center',
-                      borderBottom: '1px solid var(--glass-border)',
-                      background: 'var(--bg-primary)',
+                      borderBottom: '1px solid var(--border-color)',
+                      background: 'var(--surface-secondary)',
                       userSelect: 'none'
                     }}
                   >
@@ -1372,13 +1372,13 @@ const DataTable = <T extends Record<string, any>>({
                         userSelect: 'none',
                         whiteSpace: 'nowrap',
                         opacity: draggedColId === id ? 0.5 : 1,
-                        background: dragOverColId === id ? 'rgba(99, 102, 241, 0.05)' : 'var(--bg-primary)',
-                        boxShadow: dragOverColId === id ? 'inset 4px 0 0 var(--accent-primary)' : (shouldStick ? '-4px 0 8px rgba(0,0,0,0.03)' : 'none'),
+                        background: dragOverColId === id ? 'var(--accent-light)' : 'var(--surface-secondary)',
+                        boxShadow: dragOverColId === id ? 'inset 4px 0 0 var(--accent-primary)' : (shouldStick ? '-4px 0 10px rgba(0,0,0,0.04)' : 'none'),
                         position: shouldStick ? 'sticky' : 'relative',
                         right: shouldStick ? 0 : undefined,
                         zIndex: shouldStick ? 12 : undefined,
                         transition: 'background 0.2s, boxShadow 0.2s',
-                        borderBottom: '1px solid var(--glass-border)',
+                        borderBottom: '1px solid var(--border-color)',
                         ...col.style,
                         width: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.width || col.width),
                         minWidth: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.minWidth || col.minWidth || (col.width && typeof col.width === 'string' && !col.width.includes('%') ? col.width : undefined) || (isActionCol ? '60px' : undefined)),
@@ -1419,7 +1419,7 @@ const DataTable = <T extends Record<string, any>>({
                                 <GripVertical size={14} />
                               </div>
                             )}
-                            <span style={{ fontWeight: '600', color: 'var(--text-primary)', fontSize: '12.5px', textTransform: 'capitalize', letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
+                            <span style={{ fontWeight: '600', color: sortField === (col.accessor || col.id) ? 'var(--accent-primary)' : 'var(--text-secondary)', fontSize: '12px', textTransform: 'capitalize', letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
                               {col.header}
                             </span>
                             {col.sortable && sortField === (col.accessor || col.id) && (
@@ -1493,12 +1493,12 @@ const DataTable = <T extends Record<string, any>>({
                 </tr>
               ) : displayData.length === 0 ? (
                 <tr>
-                  <td colSpan={totalColSpan} style={{ padding: '64px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-                      <div style={{ background: 'var(--bg-secondary)', padding: '16px', borderRadius: '50%', marginBottom: '8px' }}>
-                        <Search size={32} color="var(--text-muted)" opacity={0.5} />
+                  <td colSpan={totalColSpan} style={{ padding: '44px 24px', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+                      <div style={{ background: 'var(--surface-secondary)', border: '1px solid var(--border-color)', padding: '14px', borderRadius: '50%', marginBottom: '4px' }}>
+                        <Search size={26} color="var(--text-secondary)" opacity={0.65} />
                       </div>
-                      <span style={{ fontWeight: '500', fontSize: '15px' }}>{emptyMessage}</span>
+                      <span style={{ fontWeight: '500', fontSize: '14px' }}>{emptyMessage}</span>
                     </div>
                   </td>
                 </tr>
@@ -1514,11 +1514,10 @@ const DataTable = <T extends Record<string, any>>({
                     <tr
                       key={rowKey}
                       style={{
-                        borderBottom: '1px solid var(--glass-border)',
                         opacity: isBeingDragged ? 0.35 : 1,
                         background: isDragOver
-                          ? 'rgba(99, 102, 241, 0.08)'
-                          : (depth > 0 ? 'rgba(0, 0, 0, 0.018)' : undefined),
+                          ? 'var(--accent-light)'
+                          : (depth > 0 ? 'var(--surface-ground)' : undefined),
                         boxShadow: isDragOver
                           ? (draggedRowIndex !== null && draggedRowIndex < index ? 'inset 0 -2px 0 var(--accent-primary)' : 'inset 0 2px 0 var(--accent-primary)')
                           : undefined,
@@ -1635,8 +1634,8 @@ const DataTable = <T extends Record<string, any>>({
                             fontSize: '13.5px',
                             position: shouldStick ? 'sticky' : undefined,
                             right: shouldStick ? 0 : undefined,
-                            background: shouldStick ? 'var(--bg-primary)' : undefined,
-                            boxShadow: shouldStick ? '-4px 0 8px rgba(0,0,0,0.03)' : undefined,
+                            background: shouldStick ? 'var(--surface-card)' : undefined,
+                            boxShadow: shouldStick ? '-4px 0 10px rgba(0,0,0,0.04)' : undefined,
                             zIndex: shouldStick ? 2 : undefined,
                             ...col.cellStyle,
                             width: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.width || col.width),
@@ -1767,6 +1766,24 @@ const DataTable = <T extends Record<string, any>>({
           from { transform: rotate(0deg); }
           to { transform: rotate(360deg); }
         }
+        .data-table-container {
+          padding: 0;
+          overflow: hidden;
+          width: 100%;
+          position: relative;
+          background: var(--surface-card);
+          border: 1px solid var(--border-color);
+          border-radius: var(--md3-shape-large, 12px);
+          box-shadow: var(--md3-elevation-1);
+        }
+        .premium-table tbody td {
+          border-bottom: 1px solid var(--border-color);
+          color: var(--text-primary);
+          transition: background-color 0.15s ease;
+        }
+        .premium-table tbody tr:last-child td {
+          border-bottom: none;
+        }
         .table-action-cell-container {
           display: flex;
           align-items: center;
@@ -1781,7 +1798,7 @@ const DataTable = <T extends Record<string, any>>({
         }
         .premium-table thead th .table-column-settings-action-btn:hover,
         .premium-table thead th .table-column-settings-action-btn.open {
-          background: var(--hover-bg, rgba(99, 102, 241, 0.06));
+          background: var(--accent-light);
           color: var(--accent-primary);
         }
         .table-row-hover {
@@ -1795,11 +1812,11 @@ const DataTable = <T extends Record<string, any>>({
           user-select: text;
           -webkit-user-select: text;
         }
-        .table-row-hover:hover { 
-          background-color: var(--hover-bg); 
+        .table-row-hover:hover {
+          background-color: var(--hover-bg);
         }
         .table-row-hover:hover td {
-          background-color: var(--hover-bg);
+          background-color: var(--hover-bg) !important;
         }
         .data-table-resize-handle {
           position: absolute;
@@ -1816,18 +1833,19 @@ const DataTable = <T extends Record<string, any>>({
         }
         .data-table-resize-handle::after {
           content: '';
-          width: 2px;
-          height: 50%;
+          width: 1px;
+          height: 45%;
           border-radius: 1px;
-          background: transparent;
-          transition: background-color 0.15s ease, height 0.15s ease;
+          background: var(--border-color);
+          transition: background-color 0.15s ease, height 0.15s ease, width 0.15s ease;
         }
         th:hover .data-table-resize-handle::after {
-          background: var(--glass-border);
+          background: var(--text-secondary);
         }
         .data-table-resize-handle:hover::after,
         .data-table-resize-handle.resizing::after {
-          height: 75%;
+          width: 2px;
+          height: 70%;
           background: var(--accent-primary);
         }
         /* Custom Ultra-Sleek Scrollbar for DataTable */
@@ -1839,11 +1857,11 @@ const DataTable = <T extends Record<string, any>>({
           background: transparent;
         }
         .data-table-container::-webkit-scrollbar-thumb {
-          background: var(--glass-border);
+          background: var(--border-color);
           border-radius: 10px;
         }
         .data-table-container::-webkit-scrollbar-thumb:hover {
-          background: var(--text-tertiary);
+          background: var(--text-secondary);
         }
       `}</style>
       
