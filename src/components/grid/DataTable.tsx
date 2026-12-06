@@ -1730,6 +1730,13 @@ const DataTable = <T extends Record<string, any>>({
         .premium-table td {
           color: var(--text-primary);
         }
+        .premium-table tbody td .action-menu-btn {
+          background: transparent;
+        }
+        .premium-table tbody td .action-menu-btn:hover,
+        .premium-table tbody td .action-menu-btn.open {
+          background: var(--hover-bg, rgba(99, 102, 241, 0.06));
+        }
         .sortable-header {
           transition: background 0.2s ease;
         }
