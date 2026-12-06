@@ -9,6 +9,7 @@ import { ChevronUp, ChevronDown, ChevronRight, Loader2, Search, Settings, X, Gri
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { usePagePreferenceCode, getPagePreferences, saveUserPreference } from '../../context/UserPreferenceContext';
+import TutarView from '../customs/view/TutarView';
 
 export interface Column<T = any> {
   id?: string;
@@ -22,6 +23,9 @@ export interface Column<T = any> {
   style?: React.CSSProperties;
   cellStyle?: React.CSSProperties;
   resizable?: boolean;
+  type?: 'currency';
+  currencyField?: string;
+  currencySymbol?: string;
   render?: (item: T, index: number, tableActions: any) => React.ReactNode;
 }
 
@@ -1600,7 +1604,11 @@ const DataTable = <T extends Record<string, any>>({
                         const isTreeCol = enableTreeView && (colId === effectiveTreeColId);
                         const shouldStick = stickyActionColumn && isActionCol;
                         const resizedWidth = enableColumnResize ? columnWidths[colId] : undefined;
-                        const cellValue = col.render ? col.render(item, index, mergedTableActions) : item[col.accessor || ''];
+                        const cellValue = col.render
+                          ? col.render(item, index, mergedTableActions)
+                          : col.type === 'currency'
+                            ? <TutarView value={item[col.accessor || '']} paraBirimi={col.currencySymbol || item[col.currencyField || 'paraBirimi'] || 'TRY'} />
+                            : item[col.accessor || ''];
                         const tooltipText = typeof cellValue === 'string' ? cellValue : undefined;
 
                       return (
