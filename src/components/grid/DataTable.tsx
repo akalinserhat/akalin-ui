@@ -237,7 +237,20 @@ const DataTable = <T extends Record<string, any>>({
     };
   }, []);
 
-  const handleColumnResizeStart = useCallback((e: React.MouseEvent, colId: string, minWidth?: string | number) => {
+  const parseMinWidthPx = (minWidth?: string | number) => {
+    if (typeof minWidth === 'number') return Math.max(48, minWidth);
+    if (typeof minWidth === 'string' && minWidth.endsWith('px')) {
+      return Math.max(48, parseFloat(minWidth) || 48);
+    }
+    return 48;
+  };
+
+  const handleColumnResizeStart = useCallback((
+    e: React.MouseEvent,
+    colId: string,
+    minWidth?: string | number,
+    neighbor?: { id: string; minWidth?: string | number }
+  ) => {
     e.preventDefault();
     e.stopPropagation();
 
@@ -246,12 +259,13 @@ const DataTable = <T extends Record<string, any>>({
 
     const startX = e.clientX;
     const startWidth = thElement.getBoundingClientRect().width;
-    let parsedMinWidth = 48;
-    if (typeof minWidth === 'number') {
-      parsedMinWidth = Math.max(48, minWidth);
-    } else if (typeof minWidth === 'string' && minWidth.endsWith('px')) {
-      parsedMinWidth = Math.max(48, parseFloat(minWidth) || 48);
-    }
+    const parsedMinWidth = parseMinWidthPx(minWidth);
+
+    const nextThElement = neighbor ? (thElement.nextElementSibling as HTMLElement | null) : null;
+    const hasNeighbor = Boolean(neighbor && nextThElement && nextThElement.tagName === 'TH');
+    const nextStartWidth = hasNeighbor && nextThElement ? nextThElement.getBoundingClientRect().width : 0;
+    const nextParsedMinWidth = hasNeighbor && neighbor ? parseMinWidthPx(neighbor.minWidth) : 48;
+    const totalPairWidth = startWidth + nextStartWidth;
 
     setResizingColId(colId);
     justResizedRef.current = true;
@@ -261,9 +275,27 @@ const DataTable = <T extends Record<string, any>>({
     document.body.style.userSelect = 'none';
 
     const onMouseMove = (moveEvent: MouseEvent) => {
-      const delta = moveEvent.clientX - startX;
-      const nextWidth = Math.round(Math.max(parsedMinWidth, startWidth + delta));
-      setColumnWidths(prev => (prev[colId] === nextWidth ? prev : { ...prev, [colId]: nextWidth }));
+      const rawDelta = moveEvent.clientX - startX;
+
+      if (hasNeighbor && neighbor) {
+        const minDelta = parsedMinWidth - startWidth;
+        const maxDelta = nextStartWidth - nextParsedMinWidth;
+        const clampedDelta = Math.max(minDelta, Math.min(maxDelta, rawDelta));
+        const nextWidth = Math.round(startWidth + clampedDelta);
+        const nextNeighborWidth = Math.max(nextParsedMinWidth, Math.round(totalPairWidth - nextWidth));
+
+        setColumnWidths(prev => {
+          if (prev[colId] === nextWidth && prev[neighbor.id] === nextNeighborWidth) return prev;
+          return {
+            ...prev,
+            [colId]: nextWidth,
+            [neighbor.id]: nextNeighborWidth
+          };
+        });
+      } else {
+        const nextWidth = Math.round(Math.max(parsedMinWidth, startWidth + rawDelta));
+        setColumnWidths(prev => (prev[colId] === nextWidth ? prev : { ...prev, [colId]: nextWidth }));
+      }
     };
 
     const cleanup = () => {
@@ -1206,6 +1238,13 @@ const DataTable = <T extends Record<string, any>>({
                   const shouldStick = stickyActionColumn && isActionCol;
                   const resizedWidth = enableColumnResize ? columnWidths[id] : undefined;
                   const canResize = enableColumnResize && !isActionCol && col.resizable !== false;
+                  const nextColEntry = activeColumns[idx + 1];
+                  const isNextActionCol = nextColEntry
+                    ? (nextColEntry.col.id === 'actions' || nextColEntry.col.id === 'action' || nextColEntry.col.accessor === 'actions' || nextColEntry.col.id === 'islemler' || nextColEntry.col.id === 'islem' || nextColEntry.col.accessor === 'islemler' || nextColEntry.col.accessor === 'islem')
+                    : false;
+                  const neighborResizeInfo = nextColEntry && !isNextActionCol && nextColEntry.col.resizable !== false
+                    ? { id: nextColEntry.id, minWidth: nextColEntry.col.style?.minWidth || nextColEntry.col.minWidth }
+                    : undefined;
                   return (
                     <th
                       key={id}
@@ -1352,7 +1391,7 @@ const DataTable = <T extends Record<string, any>>({
                         <div
                           role="separator"
                           aria-orientation="vertical"
-                          onMouseDown={(e) => handleColumnResizeStart(e, id, col.style?.minWidth || col.minWidth)}
+                          onMouseDown={(e) => handleColumnResizeStart(e, id, col.style?.minWidth || col.minWidth, neighborResizeInfo)}
                           onClick={(e) => e.stopPropagation()}
                           onDoubleClick={(e) => {
                             e.stopPropagation();
