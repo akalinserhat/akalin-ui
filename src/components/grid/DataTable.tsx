@@ -1732,6 +1732,8 @@ const DataTable = <T extends Record<string, any>>({
         }
         .premium-table tbody td .action-menu-btn {
           background: transparent;
+          border: none;
+          box-shadow: none;
         }
         .premium-table tbody td .action-menu-btn:hover,
         .premium-table tbody td .action-menu-btn.open {
