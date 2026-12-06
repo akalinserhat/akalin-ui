@@ -1787,9 +1787,6 @@ const DataTable = <T extends Record<string, any>>({
         .premium-table tbody tr:nth-child(even) td {
           background-color: var(--surface-ground);
         }
-        .premium-table tbody tr:last-child td {
-          border-bottom: none;
-        }
         .table-action-cell-container {
           display: flex;
           align-items: center;
