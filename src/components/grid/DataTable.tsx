@@ -1186,7 +1186,7 @@ const DataTable = <T extends Record<string, any>>({
               <span style={{ fontWeight: '500', fontSize: '15px' }}>{t('auto_veriler_yukleniyor_2714')}</span>
             </div>
           ) : displayData.length === 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '40px', color: 'var(--text-secondary)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flex: 1, gap: '12px', padding: '40px', color: 'var(--text-secondary)' }}>
               <div style={{ background: 'var(--bg-secondary)', padding: '16px', borderRadius: '50%', marginBottom: '8px' }}>
                 <Search size={32} color="var(--text-muted)" opacity={0.5} />
               </div>
@@ -1320,7 +1320,7 @@ const DataTable = <T extends Record<string, any>>({
               }
             }
           }}
-          style={{ overflow: 'auto', width: '100%', flex: 1, minHeight: 0, borderRadius: 'inherit' }}
+          style={{ display: 'flex', flexDirection: 'column', overflow: 'auto', width: '100%', flex: 1, minHeight: 0, borderRadius: 'inherit' }}
         >
           <table 
             className="premium-table" 
@@ -1509,29 +1509,7 @@ const DataTable = <T extends Record<string, any>>({
               </tr>
             </thead>
             <tbody>
-              {loading && page === 1 ? (
-                <tr>
-                  <td colSpan={totalColSpan} style={{ padding: '64px', textAlign: 'center' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px', color: 'var(--text-secondary)' }}>
-                      <div className="premium-spinner">
-                        <Loader2 size={40} color="var(--accent-primary)" />
-                      </div>
-                      <span style={{ fontWeight: '500', fontSize: '15px' }}>{t('auto_veriler_yukleniyor_2714')}</span>
-                    </div>
-                  </td>
-                </tr>
-              ) : displayData.length === 0 ? (
-                <tr>
-                  <td colSpan={totalColSpan} style={{ padding: '44px 24px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
-                      <div style={{ background: 'var(--surface-secondary)', border: '1px solid var(--border-color)', padding: '14px', borderRadius: '50%', marginBottom: '4px' }}>
-                        <Search size={26} color="var(--text-secondary)" opacity={0.65} />
-                      </div>
-                      <span style={{ fontWeight: '500', fontSize: '14px' }}>{emptyMessage}</span>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
+              {!(loading && page === 1) && displayData.length > 0 && (
                 flattenedRows.map((rowInfo, index) => {
                   const { item, depth, hasChildren, isExpanded, rowKey } = rowInfo;
                   const isFirst = index === 0;
@@ -1745,6 +1723,21 @@ const DataTable = <T extends Record<string, any>>({
             )}
             </tbody>
           </table>
+          {loading && page === 1 ? (
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '32px 24px', gap: '16px', color: 'var(--text-secondary)' }}>
+              <div className="premium-spinner">
+                <Loader2 size={40} color="var(--accent-primary)" />
+              </div>
+              <span style={{ fontWeight: '500', fontSize: '15px' }}>{t('auto_veriler_yukleniyor_2714')}</span>
+            </div>
+          ) : displayData.length === 0 ? (
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '32px 24px', textAlign: 'center', color: 'var(--text-secondary)', gap: '10px' }}>
+              <div style={{ background: 'var(--surface-secondary)', border: '1px solid var(--border-color)', padding: '14px', borderRadius: '50%', marginBottom: '4px' }}>
+                <Search size={26} color="var(--text-secondary)" opacity={0.65} />
+              </div>
+              <span style={{ fontWeight: '500', fontSize: '14px' }}>{emptyMessage}</span>
+            </div>
+          ) : null}
           {renderSentinel()}
         </div>
       )}
