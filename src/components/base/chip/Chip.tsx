@@ -8,7 +8,7 @@ import './Chip.css';
 
 export type ChipVariant = 'tag' | 'text';
 
-export interface ChipProps {
+export interface ChipProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> {
   label: React.ReactNode;
   subLabel?: React.ReactNode;
   badge?: React.ReactNode;
@@ -31,12 +31,14 @@ const Chip: React.FC<ChipProps> = ({
   tooltip,
   onRemove,
   className = '',
-  children
+  children,
+  ...restProps
 }) => {
   return (
     <div
       className={`template-chip-item ${variant === 'tag' ? 'is-tag' : 'is-text'} ${disabled ? 'disabled' : ''} ${className}`.trim()}
       title={tooltip}
+      {...restProps}
     >
       {icon && <span className="inline-flex items-center flex-shrink-0">{icon}</span>}
       <span className="template-chip-text">{label}</span>

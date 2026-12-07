@@ -12,6 +12,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Plus, X, LayoutTemplate, GripVertical, FileText, SlidersHorizontal, Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { applyCasing, HarfDonusumu } from '../../base/input/BaseInput';
+import Chip from '../../base/chip/Chip';
 
 export interface TemplateTagGroup {
     title: string;
@@ -345,29 +346,25 @@ const TemplateBuilder: React.FC<TemplateBuilderProps> = ({
                         const isTagWithCasing = block.isTag && casing && casing !== 'girildigiGibi';
 
                         return (
-                            <div
+                            <Chip
                                 key={block.id}
+                                variant={block.isTag ? 'tag' : 'text'}
+                                disabled={disabled}
                                 draggable={!disabled}
                                 onDragStart={(e) => handleDragStart(e, idx)}
                                 onDragEnd={handleDragEnd}
                                 onDragOver={handleDragOver}
                                 onDrop={(e) => handleDrop(e, idx)}
-                                className={`template-chip-item ${block.isTag ? 'is-tag' : 'is-text'} ${disabled ? 'disabled' : ''} ${draggedIdx === idx ? 'is-dragging' : ''}`}
+                                className={draggedIdx === idx ? 'is-dragging' : ''}
+                                icon={<GripVertical size={14} className="template-chip-drag-handle" />}
+                                label={block.isTag ? tagName : block.text}
+                                badge={
+                                    isTagWithCasing && casingOpt?.badgeKey
+                                        ? t(casingOpt.badgeKey, casingOpt.defaultBadge)
+                                        : undefined
+                                }
+                                onRemove={!disabled ? () => removeBlock(idx) : undefined}
                             >
-                                <GripVertical size={14} className="template-chip-drag-handle" />
-                                
-                                {block.isTag ? (
-                                    <span className="template-chip-text">{tagName}</span>
-                                ) : (
-                                    <span className="template-chip-text">{block.text}</span>
-                                )}
-
-                                {isTagWithCasing && casingOpt?.badgeKey && (
-                                    <span className="template-chip-casing-badge">
-                                        {t(casingOpt.badgeKey, casingOpt.defaultBadge)}
-                                    </span>
-                                )}
-
                                 {!disabled && block.isTag && (
                                     <button
                                         type="button"
@@ -379,20 +376,6 @@ const TemplateBuilder: React.FC<TemplateBuilderProps> = ({
                                         title={t('auto_etiket_ayarlari', 'Etiket Ayarları')}
                                     >
                                         <SlidersHorizontal size={11} strokeWidth={2.2} />
-                                    </button>
-                                )}
-
-                                {!disabled && (
-                                    <button
-                                        type="button"
-                                        className="template-chip-btn remove"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            removeBlock(idx);
-                                        }}
-                                        title={t('Kaldır')}
-                                    >
-                                        <X size={11} strokeWidth={2.5} />
                                     </button>
                                 )}
 
@@ -457,7 +440,7 @@ const TemplateBuilder: React.FC<TemplateBuilderProps> = ({
                                         </div>
                                     </div>
                                 )}
-                            </div>
+                            </Chip>
                         );
                     })}
                 </div>
