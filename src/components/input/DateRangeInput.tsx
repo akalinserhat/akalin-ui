@@ -3,16 +3,31 @@
  * 
  * Başlıca Görevleri:
  * - Başlangıç ve bitiş tarihlerini klavyeden doğrudan yazarak veya takvim üzerinden aralık (range) şeklinde seçtirmek
+ * - Üzerine gelindiğinde ok işareti (default cursor) göstermek, tıklandığında takvimi açıp aktif alana odaklanarak klavye girişine izin vermek
  * - Popover takvim açılır penceresi üzerinden ay ve gün navigasyonu sağlamak
- * - Aktif alan (Başlangıç / Bitiş) odaklanma desteği ile hedef tarihin doğrudan seçilebilmesini garanti etmek
  * - Form doğrulama (DocumentFormContext) ve hata durumlarını yönetmek
  */
 
 import React, { forwardRef, useContext, useRef, useImperativeHandle, useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import FieldError from '../common/FieldError';
 import { DocumentFormContext } from '../../pages/base/BaseDocumentPage';
+import {
+    normalizeDate,
+    formatDateToDisplay,
+    getDateString,
+    parseUserDateInput,
+    isCompleteTypedDate,
+    isSameDay,
+    isDayInRange,
+    getDaysInMonth,
+    getWeekDays,
+    getMonthName,
+    computePopoverPosition
+} from './dateUtils';
+import './DatePicker.css';
 
 export interface DateRangeInputProps {
     id?: string;
@@ -40,88 +55,6 @@ export interface DateRangeInputProps {
 }
 
 export type TarihAraligiSeciciProps = DateRangeInputProps;
-
-const normalizeDate = (dateStr?: string | null): string => {
-    if (!dateStr) return '';
-    let s = dateStr.includes('T') ? dateStr.split('T')[0] : dateStr;
-    s = s.trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
-        return s;
-    }
-    if (/^\d{2}\.\d{2}\.\d{4}$/.test(s)) {
-        const [d, m, y] = s.split('.');
-        return `${y}-${m}-${d}`;
-    }
-    if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) {
-        const [d, m, y] = s.split('/');
-        return `${y}-${m}-${d}`;
-    }
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime())) {
-        const yyyy = d.getFullYear();
-        const mm = String(d.getMonth() + 1).padStart(2, '0');
-        const dd = String(d.getDate()).padStart(2, '0');
-        return `${yyyy}-${mm}-${dd}`;
-    }
-    return s;
-};
-
-const formatDateToDisplay = (dateStr?: string | null) => {
-    const normalized = normalizeDate(dateStr);
-    if (!normalized) return '';
-    const parts = normalized.split('-');
-    if (parts.length === 3) {
-        return `${parts[2]}.${parts[1]}.${parts[0]}`;
-    }
-    return normalized;
-};
-
-const getDateString = (d: Date) => {
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-};
-
-const parseUserDateInput = (val: string): string | null => {
-    if (!val) return null;
-    const s = val.trim();
-    if (!s) return null;
-
-    // YYYY-MM-DD
-    if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(s)) {
-        const [y, m, d] = s.split('-').map(Number);
-        const date = new Date(y, m - 1, d);
-        if (date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d) {
-            return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        }
-    }
-
-    // DD.MM.YYYY or DD/MM/YYYY
-    if (/^\d{1,2}[./-]\d{1,2}[./-]\d{4}$/.test(s)) {
-        const parts = s.split(/[./-]/).map(Number);
-        const d = parts[0];
-        const m = parts[1];
-        const y = parts[2];
-        const date = new Date(y, m - 1, d);
-        if (date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d) {
-            return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        }
-    }
-
-    // DDMMYYYY (8 digits)
-    if (/^\d{8}$/.test(s)) {
-        const d = Number(s.substring(0, 2));
-        const m = Number(s.substring(2, 4));
-        const y = Number(s.substring(4, 8));
-        const date = new Date(y, m - 1, d);
-        if (date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d) {
-            return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        }
-    }
-
-    return null;
-};
 
 const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
     id = 'dateRangeInput',
@@ -158,6 +91,7 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
 
     const [isOpen, setIsOpen] = useState(false);
     const [activeField, setActiveField] = useState<'start' | 'end' | null>(null);
+    const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
 
     const [startText, setStartText] = useState(() => formatDateToDisplay(actualStartDate));
     const [endText, setEndText] = useState(() => formatDateToDisplay(actualEndDate));
@@ -169,6 +103,8 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
     const latestStartRef = useRef(normalizeDate(actualStartDate));
     const latestEndRef = useRef(normalizeDate(actualEndDate));
     const isUserInteractingRef = useRef(false);
+    const wasOpenOnMouseDownRef = useRef(false);
+    const activeFieldOnMouseDownRef = useRef<'start' | 'end' | null>(null);
 
     const updateStartText = useCallback((val: string) => {
         startTextRef.current = val;
@@ -214,6 +150,7 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
     });
 
     const containerRef = useRef<HTMLDivElement>(null);
+    const popoverRef = useRef<HTMLDivElement>(null);
     const startInputRef = useRef<HTMLInputElement>(null);
     const endInputRef = useRef<HTMLInputElement>(null);
 
@@ -230,6 +167,25 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
         }
     }, [actualStartDate, actualEndDate]);
 
+    const focusFieldAndOpen = useCallback((field: 'start' | 'end', selectAll: boolean) => {
+        if (disabled) return;
+        setActiveField(field);
+        syncViewDateToField(field);
+        setIsOpen(true);
+        const targetInput = field === 'start' ? startInputRef.current : endInputRef.current;
+        if (field === 'start') {
+            setIsEditingStart(true);
+        } else {
+            setIsEditingEnd(true);
+        }
+        targetInput?.focus();
+        if (selectAll) {
+            requestAnimationFrame(() => {
+                targetInput?.select();
+            });
+        }
+    }, [disabled, syncViewDateToField]);
+
     // Forward ref to allow parent components to programmatically open/focus the calendar
     useImperativeHandle(ref, () => ({
         focus: () => {
@@ -241,19 +197,41 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
         }
     }));
 
+    // Update fixed portal coordinates while open
+    useEffect(() => {
+        if (!isOpen) return;
+
+        const updatePosition = () => {
+            if (containerRef.current) {
+                setPopoverStyle(computePopoverPosition(containerRef.current));
+            }
+        };
+
+        updatePosition();
+        window.addEventListener('scroll', updatePosition, true);
+        window.addEventListener('resize', updatePosition);
+        return () => {
+            window.removeEventListener('scroll', updatePosition, true);
+            window.removeEventListener('resize', updatePosition);
+        };
+    }, [isOpen]);
+
     // Handle outside clicks to close the calendar popover
     useEffect(() => {
+        if (!isOpen) return;
+
         const handleClickOutside = (event: MouseEvent) => {
-            if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+            const target = event.target as Node;
+            const inContainer = containerRef.current?.contains(target);
+            const inPopover = popoverRef.current?.contains(target);
+            if (!inContainer && !inPopover) {
                 setIsOpen(false);
                 setActiveField(null);
                 isUserInteractingRef.current = false;
             }
         };
 
-        if (isOpen) {
-            document.addEventListener('mousedown', handleClickOutside);
-        }
+        document.addEventListener('mousedown', handleClickOutside);
         return () => {
             document.removeEventListener('mousedown', handleClickOutside);
         };
@@ -271,64 +249,6 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
     const baslangicError = errorStart || errorBaslangic || (formErrors && formErrors[actualStartName]);
     const bitisError = errorEnd || errorBitis || (formErrors && formErrors[actualEndName]);
     const hasError = !!baslangicError || !!bitisError;
-
-    const isSameDay = (d: Date, dateStr?: string | null) => {
-        const normalized = normalizeDate(dateStr);
-        if (!normalized) return false;
-        return getDateString(d) === normalized;
-    };
-
-    const isDayInRange = (d: Date, startStr?: string | null, endStr?: string | null) => {
-        const s = normalizeDate(startStr);
-        const e = normalizeDate(endStr);
-        if (!s || !e) return false;
-        const currentStr = getDateString(d);
-        return currentStr > s && currentStr < e;
-    };
-
-    // Calendar Generation Helpers
-    const getDaysInMonth = (date: Date) => {
-        const year = date.getFullYear();
-        const month = date.getMonth();
-        const firstDayOfMonth = new Date(year, month, 1);
-        const lastDayOfMonth = new Date(year, month + 1, 0);
-
-        // Monday as start of the week
-        let startDayOfWeek = firstDayOfMonth.getDay() - 1;
-        if (startDayOfWeek === -1) startDayOfWeek = 6;
-
-        const totalDays = lastDayOfMonth.getDate();
-        const days: (Date | null)[] = [];
-
-        for (let i = 0; i < startDayOfWeek; i++) {
-            days.push(null);
-        }
-        for (let day = 1; day <= totalDays; day++) {
-            days.push(new Date(year, month, day));
-        }
-        return days;
-    };
-
-    const getWeekDays = () => {
-        const lang = i18n.language || 'tr';
-        if (lang.startsWith('en')) {
-            return ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
-        }
-        return ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'];
-    };
-
-    const getMonthName = (monthIndex: number) => {
-        const lang = i18n.language || 'tr';
-        const trMonths = [
-            'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
-            'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'
-        ];
-        const enMonths = [
-            'January', 'February', 'March', 'April', 'May', 'June',
-            'July', 'August', 'September', 'October', 'November', 'December'
-        ];
-        return lang.startsWith('en') ? enMonths[monthIndex] : trMonths[monthIndex];
-    };
 
     // Month Navigation handlers
     const handlePrevMonth = (e: React.MouseEvent) => {
@@ -368,7 +288,11 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
             setIsEditingStart(false);
             emitChange(newStart, newEnd);
             setActiveField('end');
+            setIsEditingEnd(true);
             endInputRef.current?.focus();
+            requestAnimationFrame(() => {
+                endInputRef.current?.select();
+            });
             return;
         }
 
@@ -376,7 +300,11 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
         if (!s || (s && e)) {
             emitChange(dateStr, '');
             setActiveField('end');
+            setIsEditingEnd(true);
             endInputRef.current?.focus();
+            requestAnimationFrame(() => {
+                endInputRef.current?.select();
+            });
         } else {
             const newStart = dateStr >= s ? s : dateStr;
             const newEnd = dateStr >= s ? dateStr : s;
@@ -390,9 +318,11 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
 
     const checkCloseOnFocusLeave = () => {
         setTimeout(() => {
-            if (containerRef.current && typeof document !== 'undefined') {
+            if (typeof document !== 'undefined') {
                 const activeEl = document.activeElement;
-                if (!activeEl || !containerRef.current.contains(activeEl)) {
+                const inContainer = containerRef.current?.contains(activeEl);
+                const inPopover = popoverRef.current?.contains(activeEl);
+                if (!activeEl || (!inContainer && !inPopover)) {
                     setIsOpen(false);
                     setActiveField(null);
                     isUserInteractingRef.current = false;
@@ -410,12 +340,10 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
         const currentEnd = latestEndRef.current;
 
         if (parsed) {
-            if (parsed !== currentStart) {
-                if (currentEnd && parsed > currentEnd) {
-                    emitChange(parsed, parsed);
-                } else {
-                    emitChange(parsed, currentEnd || '');
-                }
+            if (currentEnd && parsed > currentEnd) {
+                emitChange(parsed, parsed);
+            } else if (parsed !== currentStart) {
+                emitChange(parsed, currentEnd || '');
             } else {
                 updateStartText(formatDateToDisplay(currentStart));
             }
@@ -437,12 +365,10 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
         const currentEnd = latestEndRef.current;
 
         if (parsed) {
-            if (parsed !== currentEnd) {
-                if (currentStart && parsed < currentStart) {
-                    emitChange(parsed, currentStart);
-                } else {
-                    emitChange(currentStart || '', parsed);
-                }
+            if (currentStart && parsed < currentStart) {
+                emitChange(parsed, currentStart);
+            } else if (parsed !== currentEnd) {
+                emitChange(currentStart || '', parsed);
             } else {
                 updateEndText(formatDateToDisplay(currentEnd));
             }
@@ -454,11 +380,6 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
             updateEndText(formatDateToDisplay(currentEnd));
         }
         checkCloseOnFocusLeave();
-    };
-
-    const isCompleteTypedDate = (val: string) => {
-        const s = val.trim();
-        return /^\d{2}[./-]\d{2}[./-]\d{4}$/.test(s) || /^\d{4}-\d{2}-\d{2}$/.test(s) || /^\d{8}$/.test(s);
     };
 
     const handleStartChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -508,7 +429,12 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
             e.preventDefault();
             if (field === 'start') {
                 handleStartBlur();
+                setActiveField('end');
+                setIsEditingEnd(true);
                 endInputRef.current?.focus();
+                requestAnimationFrame(() => {
+                    endInputRef.current?.select();
+                });
             } else {
                 handleEndBlur();
                 setIsOpen(false);
@@ -517,33 +443,38 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
         }
     };
 
+    const resolveTargetField = (): 'start' | 'end' => {
+        const s = latestStartRef.current;
+        const e = latestEndRef.current;
+        return (!s || (s && e)) ? 'start' : 'end';
+    };
+
     const handleContainerClick = () => {
         if (disabled) return;
-        if (!isOpen) {
-            const s = latestStartRef.current;
-            const e = latestEndRef.current;
-            if (!s || (s && e)) {
-                setActiveField('start');
-                syncViewDateToField('start');
-            } else {
-                setActiveField('end');
-                syncViewDateToField('end');
-            }
-            setIsOpen(true);
+        if (!wasOpenOnMouseDownRef.current) {
+            const targetField = resolveTargetField();
+            focusFieldAndOpen(targetField, true);
+        } else {
+            const currentField = activeField || resolveTargetField();
+            focusFieldAndOpen(currentField, false);
         }
     };
+
+    const todayStr = getDateString(new Date());
+    const lang = i18n.language || 'tr';
 
     return (
         <div
             id={id}
             ref={containerRef}
-            className={`flex-col w-full ${className}`}
-            style={{ position: 'relative' }}
+            className={`flex-col w-full tarih-araligi-wrapper ${className}`}
             onMouseDown={() => {
                 isUserInteractingRef.current = true;
+                wasOpenOnMouseDownRef.current = isOpen;
+                activeFieldOnMouseDownRef.current = activeField;
             }}
         >
-            <div 
+            <div
                 className={`tarih-araligi-input-container ${hasError ? 'is-invalid' : ''} ${disabled ? 'disabled' : ''}`}
                 onClick={handleContainerClick}
             >
@@ -555,11 +486,12 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
                     placeholder={placeholderStart || placeholderBaslangic || t('TarihAraligi_baslangic') || 'Başlangıç'}
                     className={`tarih-araligi-sub-input start-date ${activeField === 'start' && isOpen ? 'active' : ''}`}
                     disabled={disabled}
+                    required={required}
+                    autoComplete="off"
                     onClick={(e) => {
                         e.stopPropagation();
-                        setActiveField('start');
-                        syncViewDateToField('start');
-                        setIsOpen(true);
+                        const alreadyOpenAndActive = wasOpenOnMouseDownRef.current && activeFieldOnMouseDownRef.current === 'start';
+                        focusFieldAndOpen('start', !alreadyOpenAndActive);
                     }}
                     onFocus={() => {
                         setActiveField('start');
@@ -585,11 +517,11 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
                     placeholder={placeholderEnd || placeholderBitis || t('TarihAraligi_bitis') || 'Bitiş'}
                     className={`tarih-araligi-sub-input end-date ${activeField === 'end' && isOpen ? 'active' : ''}`}
                     disabled={disabled}
+                    autoComplete="off"
                     onClick={(e) => {
                         e.stopPropagation();
-                        setActiveField('end');
-                        syncViewDateToField('end');
-                        setIsOpen(true);
+                        const alreadyOpenAndActive = wasOpenOnMouseDownRef.current && activeFieldOnMouseDownRef.current === 'end';
+                        focusFieldAndOpen('end', !alreadyOpenAndActive);
                     }}
                     onFocus={() => {
                         setActiveField('end');
@@ -607,35 +539,35 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
 
                 <div className="flex-grow flex-1" />
 
-                <span 
+                <span
                     className="tarih-araligi-icon-btn"
+                    onMouseDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        isUserInteractingRef.current = true;
+                        wasOpenOnMouseDownRef.current = isOpen;
+                        activeFieldOnMouseDownRef.current = activeField;
+                    }}
                     onClick={(e) => {
                         e.stopPropagation();
-                        if (!disabled) {
-                            if (!isOpen) {
-                                const s = latestStartRef.current;
-                                const eDate = latestEndRef.current;
-                                if (!s || (s && eDate)) {
-                                    setActiveField('start');
-                                    syncViewDateToField('start');
-                                } else {
-                                    setActiveField('end');
-                                    syncViewDateToField('end');
-                                }
-                                setIsOpen(true);
-                            } else {
-                                setIsOpen(false);
-                                setActiveField(null);
-                            }
+                        if (disabled) return;
+                        if (!wasOpenOnMouseDownRef.current) {
+                            const targetField = resolveTargetField();
+                            focusFieldAndOpen(targetField, true);
+                        } else {
+                            setIsOpen(false);
+                            setActiveField(null);
                         }
                     }}
                 >
                     <Calendar size={16} />
                 </span>
 
-                {isOpen && !disabled && (
+                {isOpen && !disabled && typeof document !== 'undefined' && createPortal(
                     <div
+                        ref={popoverRef}
                         className="date-range-popover"
+                        style={popoverStyle}
                         onMouseDown={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
@@ -643,19 +575,19 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className="popover-header">
-                            <button type="button" className="month-nav-btn" onClick={handlePrevMonth}>
+                            <button type="button" className="month-nav-btn" onClick={handlePrevMonth} tabIndex={-1}>
                                 &lt;
                             </button>
                             <span className="month-title">
-                                {getMonthName(viewDate.getMonth())} {viewDate.getFullYear()}
+                                {getMonthName(viewDate.getMonth(), lang)} {viewDate.getFullYear()}
                             </span>
-                            <button type="button" className="month-nav-btn" onClick={handleNextMonth}>
+                            <button type="button" className="month-nav-btn" onClick={handleNextMonth} tabIndex={-1}>
                                 &gt;
                             </button>
                         </div>
 
                         <div className="days-grid">
-                            {getWeekDays().map(day => (
+                            {getWeekDays(lang).map(day => (
                                 <span key={day} className="day-name">{day}</span>
                             ))}
                         </div>
@@ -668,12 +600,14 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
                                 const isEnd = isSameDay(day, actualEndDate);
                                 const isInRange = isDayInRange(day, actualStartDate, actualEndDate);
                                 const dayStr = getDateString(day);
+                                const isToday = dayStr === todayStr;
 
                                 return (
                                     <button
                                         key={dayStr}
                                         type="button"
-                                        className={`day-cell ${isStart ? 'range-start' : ''} ${isEnd ? 'range-end' : ''} ${isInRange ? 'range-between' : ''}`}
+                                        tabIndex={-1}
+                                        className={`day-cell ${isStart ? 'range-start' : ''} ${isEnd ? 'range-end' : ''} ${isInRange ? 'range-between' : ''} ${isToday ? 'today' : ''}`}
                                         onClick={() => handleDayClick(day)}
                                     >
                                         {day.getDate()}
@@ -681,7 +615,8 @@ const DateRangeInput = forwardRef<any, DateRangeInputProps>(({
                                 );
                             })}
                         </div>
-                    </div>
+                    </div>,
+                    document.body
                 )}
             </div>
 

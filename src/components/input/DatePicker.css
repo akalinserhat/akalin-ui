@@ -1,0 +1,304 @@
+/**
+ * Akalin UI - DateInput & DateRangeInput Ortak Stilleri (DatePicker.css)
+ */
+
+/* --- Tekil Tarih Seçici (DateInput) --- */
+.tarih-secici-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  cursor: default;
+}
+
+.tarih-secici-wrapper.disabled {
+  cursor: not-allowed;
+}
+
+.tarih-secici-wrapper .tarih-secici-input {
+  cursor: default !important;
+  padding-right: 34px !important;
+}
+
+.spreadsheet-cell .tarih-secici-wrapper .tarih-secici-input {
+  padding-right: 28px !important;
+}
+
+.spreadsheet-cell .tarih-secici-icon-btn {
+  right: 6px;
+}
+
+.tarih-secici-wrapper .tarih-secici-input:disabled {
+  cursor: not-allowed !important;
+}
+
+.tarih-secici-icon-btn {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  cursor: default;
+  user-select: none;
+  transition: color 0.2s ease;
+  padding: 2px;
+}
+
+.tarih-secici-icon-btn:hover {
+  color: var(--accent-primary);
+}
+
+.tarih-secici-wrapper.disabled .tarih-secici-icon-btn {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.tarih-secici-wrapper.disabled .tarih-secici-icon-btn:hover {
+  color: var(--text-secondary);
+}
+
+/* --- İki Tarih Aralığı Seçici (DateRangeInput / TarihAraligiSecici) --- */
+.tarih-araligi-wrapper {
+  position: relative;
+}
+
+.tarih-araligi-input-container {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: var(--input-bg);
+  transition: all 0.2s ease;
+  min-height: 42px;
+  position: relative;
+  cursor: default;
+}
+
+.tarih-araligi-input-container:focus-within {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-light);
+}
+
+.tarih-araligi-input-container.is-invalid {
+  border-color: var(--danger) !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15) !important;
+}
+
+.tarih-araligi-input-container.disabled {
+  background: var(--bg-secondary) !important;
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.tarih-araligi-sub-input {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  padding: 10px 0 !important;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 14px;
+  width: 110px !important;
+  flex-shrink: 0;
+  cursor: default !important;
+}
+
+.tarih-araligi-sub-input.active,
+.tarih-araligi-sub-input:focus {
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.tarih-araligi-sub-input.start-date {
+  text-align: left;
+  padding-right: 4px !important;
+}
+
+.tarih-araligi-sub-input.end-date {
+  text-align: left;
+  padding-left: 4px !important;
+}
+
+.tarih-araligi-sub-input::-webkit-calendar-picker-indicator {
+  display: none !important;
+  -webkit-appearance: none;
+}
+
+.tarih-araligi-sub-input::-webkit-inner-spin-button,
+.tarih-araligi-sub-input::-webkit-clear-button {
+  display: none !important;
+  -webkit-appearance: none;
+}
+
+.tarih-araligi-sub-input:disabled {
+  cursor: not-allowed !important;
+  color: var(--text-secondary);
+}
+
+.tarih-araligi-separator {
+  color: var(--text-secondary);
+  padding: 0 2px;
+  user-select: none;
+  font-weight: 500;
+  cursor: default;
+}
+
+.tarih-araligi-icon-btn {
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  padding-left: 6px;
+  cursor: default;
+  user-select: none;
+  transition: color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.tarih-araligi-icon-btn:hover {
+  color: var(--accent-primary);
+}
+
+.tarih-araligi-input-container.disabled .tarih-araligi-icon-btn {
+  cursor: not-allowed;
+}
+
+.tarih-araligi-input-container.disabled .tarih-araligi-icon-btn:hover {
+  color: var(--text-secondary);
+}
+
+/* --- Ortak Takvim Popover Stilleri --- */
+.date-range-popover {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 8px;
+  background: var(--bg-primary);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  padding: 16px;
+  width: 280px;
+  z-index: 10050;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  cursor: default;
+}
+
+.popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.month-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.month-nav-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.month-nav-btn:hover {
+  background: var(--hover-bg);
+  color: var(--accent-primary);
+}
+
+.days-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  text-align: center;
+}
+
+.day-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  padding-bottom: 4px;
+}
+
+.day-cell {
+  background: transparent;
+  border: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  height: 32px;
+  width: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  margin: 0 auto;
+}
+
+.day-cell:hover:not(.empty):not(:disabled) {
+  background: var(--hover-bg);
+}
+
+.day-cell.empty {
+  cursor: default;
+}
+
+.day-cell:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.day-cell.today:not(.selected):not(.range-start):not(.range-end) {
+  border: 1px solid var(--accent-primary);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.day-cell.selected,
+.day-cell.range-start,
+.day-cell.range-end {
+  background: var(--accent-primary) !important;
+  color: #fff !important;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.day-cell.range-between {
+  background: var(--accent-light) !important;
+  color: var(--accent-primary) !important;
+  border-radius: 0;
+  font-weight: 600;
+}
+
+.day-cell.range-start:not(.range-end) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.day-cell.range-end:not(.range-start) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
