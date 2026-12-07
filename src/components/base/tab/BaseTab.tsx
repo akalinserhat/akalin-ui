@@ -11,7 +11,7 @@
  */
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, X, AlertCircle } from 'lucide-react';
 import ActionMenu, { ActionMenuItem, ActionMenuProps } from '../../menu/ActionMenu';
 
 export { type ActionMenuItem, type ActionMenuProps };
@@ -25,6 +25,8 @@ export interface BaseTabItem {
   content?: React.ReactNode;
   disabled?: boolean;
   closable?: boolean;
+  hasError?: boolean;
+  errorCount?: number;
   actions?: ActionMenuItem[];
   actionMenuProps?: Partial<ActionMenuProps>;
   [key: string]: any;
@@ -235,6 +237,7 @@ const BaseTab: React.FC<BaseTabProps> = ({
                 const rawLabel = tab.label || tab.name || tab.title;
                 const displayLabel = typeof rawLabel === 'string' ? t(rawLabel) : rawLabel;
                 const isTabClosable = isEditable && tab.closable !== false;
+                const hasTabError = Boolean(tab.hasError || (tab.errorCount && tab.errorCount > 0));
 
                 return (
                   <button
@@ -244,12 +247,23 @@ const BaseTab: React.FC<BaseTabProps> = ({
                     aria-selected={isActive}
                     aria-disabled={tab.disabled}
                     disabled={tab.disabled}
-                    className={`md3-tab-btn ${isActive ? 'active' : ''} ${isTabClosable ? 'has-close' : ''}`}
+                    className={`md3-tab-btn ${isActive ? 'active' : ''} ${isTabClosable ? 'has-close' : ''} ${hasTabError ? 'has-error' : ''}`}
                     onClick={() => handleTabClick(tab)}
                   >
                     <div className="md3-tab-content">
                       {tab.icon && <span className="md3-tab-icon">{tab.icon}</span>}
                       <span className="md3-tab-label">{displayLabel}</span>
+                      {hasTabError && (
+                        <span
+                          className="md3-tab-error-badge"
+                          title={t('auto_eksik_veya_hatali_alan', 'Eksik veya hatalı alan')}
+                        >
+                          <AlertCircle size={13} />
+                          {tab.errorCount && tab.errorCount > 0 ? (
+                            <span>{tab.errorCount}</span>
+                          ) : null}
+                        </span>
+                      )}
                       {tab.actions && tab.actions.length > 0 && (
                         <span
                           className="md3-tab-item-action-menu-wrap"

@@ -5729,6 +5729,28 @@ input[type="number"] {
   padding-right: 10px;
 }
 
+.md3-tab-btn.has-error .md3-tab-label {
+  color: var(--danger, #ef4444);
+}
+
+.md3-tab-btn.has-error.active .md3-tab-indicator {
+  background-color: var(--danger, #ef4444) !important;
+}
+
+.md3-tab-error-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--danger, #ef4444);
+  background-color: color-mix(in srgb, var(--danger, #ef4444) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger, #ef4444) 40%, transparent);
+}
+
 .md3-tab-close-btn {
   display: inline-flex;
   align-items: center;

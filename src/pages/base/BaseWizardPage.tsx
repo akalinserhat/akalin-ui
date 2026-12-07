@@ -109,6 +109,8 @@ export interface WizardStepProps {
     icon?: ReactNode;
     children: ReactNode;
     isValid?: boolean; // Adımın geçerli olup olmadığını kontrol etmek için
+    hasError?: boolean;
+    errorCount?: number;
     onValidate?: () => boolean | Promise<boolean>; // İleri gitmeden önce çalıştırılacak doğrulama fonksiyonu
     actions?: ActionMenuItem[];
     extraDropdownActions?: ActionMenuItem[];
@@ -1041,7 +1043,9 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
                                     <span className="wizard-step-badge">{step.props.badge}</span>
                                 </span>
                             ) : step.props.title,
-                            icon: step.props.icon
+                            icon: step.props.icon,
+                            hasError: step.props.hasError,
+                            errorCount: step.props.errorCount
                         }))}
                         activeId={currentStepIndex}
                         onChange={(tabId) => handleStepClick(Number(tabId))}
