@@ -796,7 +796,19 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
           resolveItemKey,
           effectiveFieldId
         );
-        const nextTerm = buildCompletedGlobalSearchTerm(rawValue, token, existsInOthers);
+        const selectedKeysAfterClick = new Set<string | number>(
+          effectiveIsMultiSelect ? Array.from(internalSelectedMap.keys()) : []
+        );
+        selectedKeysAfterClick.add(clickedKey);
+        const allVisibleItemsSelected =
+          currentData.length > 0 &&
+          currentData.every((d) => selectedKeysAfterClick.has(resolveItemKey(d)));
+
+        const nextTerm = buildCompletedGlobalSearchTerm(
+          rawValue,
+          token,
+          existsInOthers || allVisibleItemsSelected
+        );
         window.dispatchEvent(
           new CustomEvent('set-global-search-term', {
             detail: detectedFieldId ? { value: nextTerm, typeId: detectedFieldId } : nextTerm
@@ -853,7 +865,7 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
     if (onRowClick) {
       onRowClick(item, e);
     }
-  }, [effectiveIsMultiSelect, syncWithGlobalSearch, searchableFields, currentData, resolveItemKey, notifySelectionChange, onRowClick]);
+  }, [effectiveIsMultiSelect, syncWithGlobalSearch, searchableFields, currentData, internalSelectedMap, resolveItemKey, notifySelectionChange, onRowClick]);
 
   // Çift Tıklama (Hızlı Seçim ve Onaylama)
   const handleRowDoubleClick = useCallback((item: T, e: React.MouseEvent) => {
