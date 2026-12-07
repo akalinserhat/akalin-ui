@@ -796,11 +796,13 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
           resolveItemKey,
           effectiveFieldId
         );
+        const hasCommaPrefix = rawValue.includes(',');
         const selectedKeysAfterClick = new Set<string | number>(
           effectiveIsMultiSelect ? Array.from(internalSelectedMap.keys()) : []
         );
         selectedKeysAfterClick.add(clickedKey);
         const allVisibleItemsSelected =
+          hasCommaPrefix &&
           currentData.length > 0 &&
           currentData.every((d) => selectedKeysAfterClick.has(resolveItemKey(d)));
 
