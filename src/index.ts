@@ -25,6 +25,7 @@ export { default as BasePromptDialog, type BasePromptDialogProps } from './alert
 export { default as BaseInput, type BaseInputProps, HarfDonusumu, type TextCasing, applyCasing, InputSettingsContext, InputSettingsProvider, useInputSettings, type InputSettingsContextType } from './components/base/input/BaseInput';
 export { default as BaseNumericInput, type BaseNumericInputProps } from './components/base/input/BaseNumericInput';
 export { BaseListInput, type BaseListInputProps, type Column as BaseListInputColumn } from './components/base/input/BaseListInput';
+export { default as ChipInput, type ChipInputProps, type ChipInputItem, type ChipInputDelimiter } from './components/base/input/ChipInput';
 export { default as BaseSeciciInput, type BaseSeciciInputProps } from './components/base/input/BaseSeciciInput';
 export { default as BaseTreeDropdownSecici, type BaseTreeDropdownSeciciProps, type TreeDropdownNode } from './components/base/input/BaseTreeDropdownSecici';
 export { default as BaseButton, type BaseButtonProps } from './components/base/button/BaseButton';
