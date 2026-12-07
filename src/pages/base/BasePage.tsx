@@ -48,6 +48,8 @@ export interface BasePageProps {
   onTabChange?: (tabId: number) => void;
 
   disableContentWrapper?: boolean;
+  /** İçerik alanı için minimum yükseklik; sayfa bu yüksekliğin altına düştüğünde dikey scroll açılır */
+  minContentHeight?: number | string;
   containerRef?: React.RefObject<HTMLDivElement>;
   className?: string;
   children?: React.ReactNode;
@@ -95,6 +97,7 @@ const BasePage: React.FC<BasePageProps> = ({
   activeTabId,
   onTabChange,
   disableContentWrapper,
+  minContentHeight,
   containerRef,
   className,
   children,
@@ -283,6 +286,12 @@ const BasePage: React.FC<BasePageProps> = ({
   }, [inModal, contentArea]);
 
   const isDocument = disableContentWrapper;
+  const resolvedMinContentHeight =
+    minContentHeight !== undefined
+      ? typeof minContentHeight === 'number'
+        ? `${minContentHeight}px`
+        : minContentHeight
+      : undefined;
   const containerClass = isDocument
     ? `base-document-page form-layout-wrapper flex-col flex-1 ${className || ''}`
     : `base-card-page ${className || ''}`;
@@ -342,8 +351,18 @@ const BasePage: React.FC<BasePageProps> = ({
             )}
           </>
         ) : (
-          <div className="base-page-content-area">
-            <div className="base-page-content-inner flex flex-col">
+          <div
+            className="base-page-content-area"
+            style={resolvedMinContentHeight ? { overflowY: 'auto', overflowX: 'hidden' } : undefined}
+          >
+            <div
+              className="base-page-content-inner flex flex-col"
+              style={
+                resolvedMinContentHeight
+                  ? { minHeight: resolvedMinContentHeight, height: 'auto', flex: '1 0 auto', overflow: 'visible' }
+                  : undefined
+              }
+            >
               {children}
             </div>
             {/* 
