@@ -19,6 +19,7 @@ const BaseSwitch = forwardRef<HTMLInputElement, BaseSwitchProps>(({
       className={`base-switch-wrapper ${disabled ? 'is-disabled' : ''} ${className}`} 
       style={style}
     >
+      {label && <span className="base-switch-label">{label}</span>}
       <div className="base-switch-container">
         <input 
           type="checkbox" 
@@ -31,7 +32,6 @@ const BaseSwitch = forwardRef<HTMLInputElement, BaseSwitchProps>(({
            <div className="base-switch-thumb" />
         </div>
       </div>
-      {label && <span className="base-switch-label">{label}</span>}
     </label>
   );
 });

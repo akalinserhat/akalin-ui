@@ -1,6 +1,8 @@
 .base-switch-wrapper {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  width: 100%;
   gap: 12px;
   cursor: pointer;
   user-select: none;
