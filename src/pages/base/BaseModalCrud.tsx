@@ -37,6 +37,11 @@ export interface BaseModalCrudProps<T = any> {
     customDeleteData?: (id: string | number) => Promise<void>;
     canDelete?: (item: T) => boolean | Promise<boolean | { canDelete: boolean; message?: string }>;
     modalSize?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
+    showBackButton?: boolean;
+    headerSync?: boolean;
+    backRoute?: string;
+    onBack?: () => void;
+    refreshKey?: number;
 }
 
 const BaseModalCrud = <T extends any = any>({
@@ -55,7 +60,12 @@ const BaseModalCrud = <T extends any = any>({
     customFetchData,
     customDeleteData,
     canDelete,
-    modalSize = "md"
+    modalSize = "md",
+    showBackButton,
+    headerSync,
+    backRoute,
+    onBack,
+    refreshKey: externalRefreshKey = 0
 }: BaseModalCrudProps<T>) => {
     const [showModal, setShowModal] = useState(false);
     const [selectedItem, setSelectedItem] = useState<T | null>(null);
@@ -88,13 +98,17 @@ const BaseModalCrud = <T extends any = any>({
                 onAddNew={handleAddNew}
                 onEdit={handleEdit}
                 itemNameResolver={itemNameResolver}
-                refreshKey={refreshKey}
+                refreshKey={refreshKey + externalRefreshKey}
                 pageSize={pageSize}
                 mobileCardRender={mobileCardRender}
                 customRenderContent={customRenderContent}
                 customFetchData={customFetchData}
                 customDeleteData={customDeleteData}
                 canDelete={canDelete}
+                showBackButton={showBackButton}
+                headerSync={headerSync}
+                backRoute={backRoute}
+                onBack={onBack}
             />
             
             <BasePopup 
