@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useContext, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Minus, X } from 'lucide-react';
+import { Check, ChevronDown, Minus, Trash2, X } from 'lucide-react';
 import { DocumentHeaderFieldContext } from '../../../pages/base/BaseDocumentPage';
 import { focusNextElement } from '../../../utils/domUtils';
 
@@ -12,6 +12,8 @@ export interface DropdownOption {
     isAllOption?: boolean;
     rawValue?: any;
     searchText?: string;
+    onDelete?: (e: React.MouseEvent) => void;
+    deleteTitle?: string;
 }
 
 export interface DropdownExtraAction {
@@ -674,7 +676,27 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                                                     )}
                                                     {renderOptionLabel(o, searchQuery)}
                                                 </div>
-                                                {!multiple && isSelected && <Check size={18} className="tree-check-icon" />}
+                                                <div className="flex items-center gap-4">
+                                                    {o.onDelete && (
+                                                        <button
+                                                            type="button"
+                                                            className="dropdown-option-delete-btn"
+                                                            title={o.deleteTitle || 'Sil'}
+                                                            onMouseDown={(e) => {
+                                                                e.preventDefault();
+                                                                e.stopPropagation();
+                                                                if (e.nativeEvent && e.nativeEvent.stopImmediatePropagation) {
+                                                                    e.nativeEvent.stopImmediatePropagation();
+                                                                }
+                                                                setIsDropdownOpen(false);
+                                                                o.onDelete?.(e);
+                                                            }}
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    )}
+                                                    {!multiple && isSelected && <Check size={18} className="tree-check-icon" />}
+                                                </div>
                                             </div>
                                         </div>
                                     );
@@ -764,9 +786,29 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                                                                 )}
                                                                 {renderOptionLabel(o, searchQuery)}
                                                             </div>
-                                                            {!multiple && isSelected && (
-                                                                <Check size={18} className="tree-check-icon" />
-                                                            )}
+                                                            <div className="flex items-center gap-4">
+                                                                {o.onDelete && (
+                                                                    <button
+                                                                        type="button"
+                                                                        className="dropdown-option-delete-btn"
+                                                                        title={o.deleteTitle || 'Sil'}
+                                                                        onMouseDown={(e) => {
+                                                                            e.preventDefault();
+                                                                            e.stopPropagation();
+                                                                            if (e.nativeEvent && e.nativeEvent.stopImmediatePropagation) {
+                                                                                e.nativeEvent.stopImmediatePropagation();
+                                                                            }
+                                                                            setIsDropdownOpen(false);
+                                                                            o.onDelete?.(e);
+                                                                        }}
+                                                                    >
+                                                                        <Trash2 size={14} />
+                                                                    </button>
+                                                                )}
+                                                                {!multiple && isSelected && (
+                                                                    <Check size={18} className="tree-check-icon" />
+                                                                )}
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 );
@@ -801,7 +843,27 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                                                 )}
                                                 {renderOptionLabel(o, searchQuery)}
                                             </div>
-                                            {!multiple && isSelected && <Check size={18} className="tree-check-icon" />}
+                                            <div className="flex items-center gap-4">
+                                                {o.onDelete && (
+                                                    <button
+                                                        type="button"
+                                                        className="dropdown-option-delete-btn"
+                                                        title={o.deleteTitle || 'Sil'}
+                                                        onMouseDown={(e) => {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            if (e.nativeEvent && e.nativeEvent.stopImmediatePropagation) {
+                                                                e.nativeEvent.stopImmediatePropagation();
+                                                            }
+                                                            setIsDropdownOpen(false);
+                                                            o.onDelete?.(e);
+                                                        }}
+                                                    >
+                                                        <Trash2 size={14} />
+                                                    </button>
+                                                )}
+                                                {!multiple && isSelected && <Check size={18} className="tree-check-icon" />}
+                                            </div>
                                         </div>
                                     </div>
                                 );
