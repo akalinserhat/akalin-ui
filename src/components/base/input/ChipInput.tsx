@@ -6,8 +6,9 @@
  * olarak chip öğelerine dönüştürür. Chip'e dönüşüm anında `onChipCreate` callback'ini
  * tetikleyerek dış doğrulama/zenginleştirme (ör. ürün kartı kontrolü) yapılmasını sağlar.
  */
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useContext } from 'react';
 import Chip from '../chip/Chip';
+import { applyCasing, InputSettingsContext, type HarfDonusumu } from './BaseInput';
 import './ChipInput.css';
 
 export type ChipInputDelimiter = 'space' | 'comma' | 'both';
@@ -38,6 +39,10 @@ export interface ChipInputProps {
   minHeight?: number;
   allowDuplicates?: boolean;
   uppercase?: boolean;
+  casing?: HarfDonusumu;
+  harfDonusumu?: HarfDonusumu;
+  harfFormati?: HarfDonusumu;
+  textTransform?: HarfDonusumu;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -54,18 +59,36 @@ const ChipInput: React.FC<ChipInputProps> = ({
   minHeight,
   allowDuplicates = false,
   uppercase = false,
+  casing,
+  harfDonusumu,
+  harfFormati,
+  textTransform,
   className = '',
   style
 }) => {
+  const inputContext = useContext(InputSettingsContext);
   const [inputValue, setInputValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const rawCasing: HarfDonusumu | undefined =
+    casing ||
+    harfDonusumu ||
+    harfFormati ||
+    textTransform ||
+    (uppercase ? 'hepsiBuyuk' : undefined) ||
+    inputContext?.defaultCasing;
+
+  const isNoneCasing =
+    !rawCasing || rawCasing === 'none' || rawCasing === 'girildigiGibi' || rawCasing === 'serbest';
+  const activeCasing: HarfDonusumu | undefined = !isNoneCasing ? rawCasing : undefined;
 
   const normalizeToken = useCallback(
     (raw: string) => {
       const trimmed = raw.trim();
-      return uppercase ? trimmed.toLocaleUpperCase('tr-TR') : trimmed;
+      if (!trimmed) return '';
+      return activeCasing ? applyCasing(trimmed, activeCasing) : trimmed;
     },
-    [uppercase]
+    [activeCasing]
   );
 
   const splitTokens = useCallback(
@@ -168,7 +191,11 @@ const ChipInput: React.FC<ChipInputProps> = ({
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
+    const rawVal = e.target.value;
+    const start = e.target.selectionStart;
+    const end = e.target.selectionEnd;
+    const val = activeCasing && rawVal ? applyCasing(rawVal, activeCasing) : rawVal;
+
     const hasActiveDelimiter =
       (delimiter === 'space' && /\s/.test(val)) ||
       (delimiter === 'comma' && val.includes(',')) ||
@@ -185,6 +212,13 @@ const ChipInput: React.FC<ChipInputProps> = ({
     }
 
     setInputValue(val);
+    if (activeCasing && rawVal !== val && start !== null && end !== null) {
+      requestAnimationFrame(() => {
+        if (inputRef.current) {
+          inputRef.current.setSelectionRange(start, end);
+        }
+      });
+    }
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
