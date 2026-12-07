@@ -75,6 +75,8 @@ export interface DataTableProps<T> {
   treeColumnId?: string;
   /** Tablo kapsayıcısı için minimum yükseklik (ör. 240 veya '240px') */
   minHeight?: number | string;
+  /** Tablo kapsayıcısı için maksimum yükseklik (ör. 500 veya '500px'); aşıldığında tablo içinde scroll oluşur */
+  maxHeight?: number | string;
 }
 
 const extractItemsAndTotal = <T,>(res: any): { items: T[]; totalCount?: number } => {
@@ -121,7 +123,8 @@ const DataTable = <T extends Record<string, any>>({
   expandedRowIds: propExpandedRowIds,
   onExpandedRowsChange,
   treeColumnId,
-  minHeight
+  minHeight,
+  maxHeight
 }: DataTableProps<T>) => {
   const { t } = useTranslation();
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
@@ -1142,12 +1145,25 @@ const DataTable = <T extends Record<string, any>>({
         ? `${minHeight}px`
         : minHeight
       : undefined;
+  const resolvedMaxHeight =
+    maxHeight !== undefined
+      ? typeof maxHeight === 'number'
+        ? `${maxHeight}px`
+        : maxHeight
+      : undefined;
+  const containerHeightStyle: React.CSSProperties | undefined =
+    resolvedMinHeight || resolvedMaxHeight
+      ? {
+          ...(resolvedMinHeight ? { minHeight: resolvedMinHeight } : {}),
+          ...(resolvedMaxHeight ? { maxHeight: resolvedMaxHeight } : {})
+        }
+      : undefined;
 
   return (
     <div
       ref={containerRef}
       className="data-table-container flex flex-col flex-1 min-h-0"
-      style={resolvedMinHeight ? { minHeight: resolvedMinHeight } : undefined}
+      style={containerHeightStyle}
     >
       {isMobile && mobileCardRender ? (
         <div 
