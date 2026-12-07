@@ -22,7 +22,7 @@ export { default as BaseChatPage, BaseAiChatPage, type BaseChatPageProps, type C
 export { default as BasePromptDialog, type BasePromptDialogProps } from './alerts/BasePromptDialog';
 
 // 2. Base Components
-export { default as BaseInput, type BaseInputProps, HarfDonusumu, type TextCasing, applyCasing, InputSettingsContext, InputSettingsProvider, useInputSettings, type InputSettingsContextType } from './components/base/input/BaseInput';
+export { default as BaseInput, type BaseInputProps, HarfDonusumu, type TextCasing, applyCasing, resolveActiveCasing, getCssTextTransform, InputSettingsContext, InputSettingsProvider, useInputSettings, type InputSettingsContextType } from './components/base/input/BaseInput';
 export { default as BaseNumericInput, type BaseNumericInputProps } from './components/base/input/BaseNumericInput';
 export { BaseListInput, type BaseListInputProps, type Column as BaseListInputColumn } from './components/base/input/BaseListInput';
 export { default as Chip, type ChipProps, type ChipVariant } from './components/base/chip/Chip';

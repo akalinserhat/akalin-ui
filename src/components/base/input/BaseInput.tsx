@@ -9,16 +9,16 @@ import React, { forwardRef, useContext } from 'react';
 import { DocumentFormContext, DocumentHeaderFieldContext } from '../../../pages/base/BaseDocumentPage';
 import { createSingletonContext } from '../../../utils/createSingletonContext';
 
-export type HarfDonusumu = 
-    | 'hepsiBuyuk' 
-    | 'hepsiKucuk' 
+export type HarfDonusumu =
+    | 'hepsiBuyuk'
+    | 'hepsiKucuk'
     | 'basHarflerBuyuk'
     | 'Hepsi Büyük'
     | 'Hepsi Küçük'
     | 'Sadece Baş Harfleri Büyük'
-    | 'uppercase' 
-    | 'lowercase' 
-    | 'capitalize' 
+    | 'uppercase'
+    | 'lowercase'
+    | 'capitalize'
     | 'titlecase'
     | 'girildigiGibi'
     | 'serbest'
@@ -69,6 +69,33 @@ export const applyCasing = (value: string, mode?: HarfDonusumu): string => {
         default:
             return value;
     }
+};
+
+export const resolveActiveCasing = (
+    casing?: HarfDonusumu,
+    harfDonusumu?: HarfDonusumu,
+    harfFormati?: HarfDonusumu,
+    textTransform?: HarfDonusumu,
+    defaultCasing?: HarfDonusumu
+): HarfDonusumu | undefined => {
+    const rawCasing = casing || harfDonusumu || harfFormati || textTransform || defaultCasing;
+    if (!rawCasing) return undefined;
+    const normalized = rawCasing.toString().toLowerCase().replace(/[\s_-]/g, '');
+    if (normalized === 'none' || normalized === 'girildigigibi' || normalized === 'serbest') {
+        return undefined;
+    }
+    return rawCasing;
+};
+
+export const getCssTextTransform = (activeCasing?: HarfDonusumu): React.CSSProperties['textTransform'] => {
+    if (!activeCasing) return undefined;
+    const normalized = activeCasing.toString().toLowerCase().replace(/[\s_-]/g, '');
+    if (['hepsibuyuk', 'uppercase', 'upper'].includes(normalized)) return 'uppercase';
+    if (['hepsikucuk', 'lowercase', 'lower'].includes(normalized)) return 'lowercase';
+    if (['basharflerbuyuk', 'sadecebasharfleribuyuk', 'capitalize', 'titlecase', 'title'].includes(normalized)) {
+        return 'capitalize';
+    }
+    return undefined;
 };
 
 export interface InputSettingsContextType {
@@ -131,27 +158,26 @@ const BaseInput = forwardRef<HTMLInputElement, BaseInputProps>(({
     const headerFieldContext = useContext(DocumentHeaderFieldContext);
 
     const formError = (rest.name && formContext?.errors?.[rest.name]) ||
-                      (rest.id && formContext?.errors?.[rest.id]);
+        (rest.id && formContext?.errors?.[rest.id]);
 
     const isInvalid = Boolean(
-        error || 
-        formError || 
-        headerFieldContext?.hasError || 
-        (className && className.includes('is-invalid')) || 
+        error ||
+        formError ||
+        headerFieldContext?.hasError ||
+        (className && className.includes('is-invalid')) ||
         (inputClassName && inputClassName.includes('is-invalid'))
     );
 
-    const rawCasing = casing || harfDonusumu || harfFormati || textTransform || inputContext?.defaultCasing;
-    const isSpecialType = rest.type === 'password' || 
-                          rest.type === 'number' || 
-                          rest.type === 'date' || 
-                          rest.type === 'time' || 
-                          rest.type === 'color' ||
-                          rest.type === 'tel' ||
-                          rest.type === 'email' ||
-                          rest.type === 'url';
-    const isNone = !rawCasing || rawCasing === 'none' || rawCasing === 'girildigiGibi' || rawCasing === 'serbest';
-    const activeCasing = !isSpecialType && !isNone ? rawCasing : undefined;
+    const resolvedCasing = resolveActiveCasing(casing, harfDonusumu, harfFormati, textTransform, inputContext?.defaultCasing);
+    const isSpecialType = rest.type === 'password' ||
+        rest.type === 'number' ||
+        rest.type === 'date' ||
+        rest.type === 'time' ||
+        rest.type === 'color' ||
+        rest.type === 'tel' ||
+        rest.type === 'email' ||
+        rest.type === 'url';
+    const activeCasing = !isSpecialType ? resolvedCasing : undefined;
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         if (activeCasing && e.target.value) {
@@ -175,15 +201,7 @@ const BaseInput = forwardRef<HTMLInputElement, BaseInputProps>(({
         }
     };
 
-    const cssTextTransform: React.CSSProperties['textTransform'] = activeCasing
-        ? (['hepsibuyuk', 'uppercase', 'upper'].includes(activeCasing.toLowerCase().replace(/[\s_-]/g, ''))
-            ? 'uppercase'
-            : ['hepsikucuk', 'lowercase', 'lower'].includes(activeCasing.toLowerCase().replace(/[\s_-]/g, ''))
-                ? 'lowercase'
-                : ['basharflerbuyuk', 'sadecebasharfleribuyuk', 'capitalize', 'titlecase', 'title'].includes(activeCasing.toLowerCase().replace(/[\s_-]/g, ''))
-                    ? 'capitalize'
-                    : undefined)
-        : undefined;
+    const cssTextTransform = getCssTextTransform(activeCasing);
 
     const mergedInputStyle: React.CSSProperties = {
         ...(cssTextTransform ? { textTransform: cssTextTransform } : {}),

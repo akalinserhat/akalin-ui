@@ -3,6 +3,13 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Minus, Plus, Trash2, X } from 'lucide-react';
 import { DocumentHeaderFieldContext } from '../../../pages/base/BaseDocumentPage';
 import { focusNextElement } from '../../../utils/domUtils';
+import {
+    useInputSettings,
+    applyCasing,
+    resolveActiveCasing,
+    getCssTextTransform,
+    type HarfDonusumu
+} from '../input/BaseInput';
 
 export interface DropdownOption {
     id: string | number;
@@ -43,6 +50,10 @@ export interface BaseDropdownSeciciProps {
     createOptionLabel?: (text: string) => string;
     createOptionActionLabel?: string;
     createOptionPlaceholder?: string;
+    casing?: HarfDonusumu;
+    harfDonusumu?: HarfDonusumu;
+    harfFormati?: HarfDonusumu;
+    textTransform?: HarfDonusumu;
 }
 
 /**
@@ -243,11 +254,19 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
     onCreateOption,
     createOptionLabel,
     createOptionActionLabel,
-    createOptionPlaceholder
+    createOptionPlaceholder,
+    casing,
+    harfDonusumu,
+    harfFormati,
+    textTransform
 }) => {
     const headerFieldContext = useContext(DocumentHeaderFieldContext);
+    const inputContext = useInputSettings();
     const effectiveError = Boolean(error || headerFieldContext?.hasError);
     const isCreatable = Boolean(onCreateOption);
+    const resolvedCasing = resolveActiveCasing(casing, harfDonusumu, harfFormati, textTransform, inputContext?.defaultCasing);
+    const activeCasing = !disabled ? resolvedCasing : undefined;
+    const cssTextTransform = getCssTextTransform(activeCasing);
 
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [focusedIndex, setFocusedIndex] = useState(0);
@@ -406,8 +425,9 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
         Boolean(opt && (opt.isAllOption || String(opt.id) === 'all'));
 
     const submitCreateOption = async (rawText: string) => {
-        const text = rawText.trim();
-        if (!text || !onCreateOption || isSubmittingCreate) return;
+        const trimmed = rawText.trim();
+        if (!trimmed || !onCreateOption || isSubmittingCreate) return;
+        const text = activeCasing ? applyCasing(trimmed, activeCasing) : trimmed;
         setIsSubmittingCreate(true);
         try {
             await onCreateOption(text);
@@ -667,10 +687,23 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                     id={id || 'dropdown-secici'}
                     type="text"
                     className={`form-input ${effectiveError ? 'is-invalid' : ''} ${(clearable && hasEffectiveValue) || isCreatingInline ? 'has-clear' : ''}`}
+                    style={(isCreatable && (isDropdownOpen || isCreatingInline) && cssTextTransform) ? { textTransform: cssTextTransform } : undefined}
                     value={inputValue}
                     onChange={(e) => {
                         if (!isCreatable || disabled || isSubmittingCreate) return;
-                        const val = e.target.value;
+                        const input = e.target;
+                        const start = input.selectionStart;
+                        const end = input.selectionEnd;
+                        const rawVal = input.value;
+                        const val = (activeCasing && rawVal) ? applyCasing(rawVal, activeCasing) : rawVal;
+                        if (activeCasing && rawVal && val !== rawVal) {
+                            input.value = val;
+                            if (start !== null && end !== null) {
+                                requestAnimationFrame(() => {
+                                    input.setSelectionRange(start, end);
+                                });
+                            }
+                        }
                         searchStringRef.current = val;
                         setSearchQuery(val);
                         if (!isDropdownOpen) {
@@ -852,10 +885,10 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                                                     {multiple && (
                                                         <span
                                                             className={`tree-multi-checkbox ${isAllGroupSelected
-                                                                    ? 'checked'
-                                                                    : isPartialGroupSelected
-                                                                        ? 'partial'
-                                                                        : ''
+                                                                ? 'checked'
+                                                                : isPartialGroupSelected
+                                                                    ? 'partial'
+                                                                    : ''
                                                                 }`}
                                                         >
                                                             {isAllGroupSelected ? (
