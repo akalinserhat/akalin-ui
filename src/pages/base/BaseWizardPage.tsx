@@ -489,10 +489,11 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
                 const currentPath = currentPathnameRef.current.replace(/\/+$/, '');
                 const destinationPath = window.location.pathname.replace(/\/+$/, '');
 
-                // Eğer gidilen adres mevcut sihirbazın bir alt sayfası DEĞİLSE (örn: /firmalar/yeni -> /firmalar)
-                // hafızadaki adımı temizle ki kullanıcı menüden geldiğinde temiz başlasın.
-                const isSubRoute = currentPath && destinationPath.startsWith(currentPath + '/');
-                if (!isSubRoute) {
+                // Eğer gidilen adres mevcut sihirbazın aynı yolu veya bir alt sayfası DEĞİLSE
+                // (örn: /firmalar/yeni -> /firmalar) hafızadaki adımı temizle.
+                const isSamePath = Boolean(currentPath && destinationPath === currentPath);
+                const isSubRoute = Boolean(currentPath && destinationPath.startsWith(currentPath + '/'));
+                if (!isSubRoute && !isSamePath) {
                     clearStepFromStorageRef.current();
                 }
             } catch (e) {
