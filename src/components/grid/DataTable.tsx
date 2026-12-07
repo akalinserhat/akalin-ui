@@ -73,6 +73,8 @@ export interface DataTableProps<T> {
   expandedRowIds?: (string | number)[];
   onExpandedRowsChange?: (expandedIds: (string | number)[]) => void;
   treeColumnId?: string;
+  /** Tablo kapsayıcısı için minimum yükseklik (ör. 240 veya '240px') */
+  minHeight?: number | string;
 }
 
 const extractItemsAndTotal = <T,>(res: any): { items: T[]; totalCount?: number } => {
@@ -118,7 +120,8 @@ const DataTable = <T extends Record<string, any>>({
   defaultExpandAll = true,
   expandedRowIds: propExpandedRowIds,
   onExpandedRowsChange,
-  treeColumnId
+  treeColumnId,
+  minHeight
 }: DataTableProps<T>) => {
   const { t } = useTranslation();
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
@@ -1133,9 +1136,19 @@ const DataTable = <T extends Record<string, any>>({
 
   const totalColSpan = activeColumns.length + (enableRowReorder ? 1 : 0);
   const reorderColWidth = (showRowOrderButtons && showRowIndex) ? '96px' : showRowOrderButtons ? '76px' : showRowIndex ? '60px' : '44px';
+  const resolvedMinHeight =
+    minHeight !== undefined
+      ? typeof minHeight === 'number'
+        ? `${minHeight}px`
+        : minHeight
+      : undefined;
 
   return (
-    <div ref={containerRef} className="data-table-container flex flex-col flex-1 min-h-0">
+    <div
+      ref={containerRef}
+      className="data-table-container flex flex-col flex-1 min-h-0"
+      style={resolvedMinHeight ? { minHeight: resolvedMinHeight } : undefined}
+    >
       {isMobile && mobileCardRender ? (
         <div 
           ref={scrollContainerRef}
