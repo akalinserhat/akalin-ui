@@ -7,6 +7,7 @@
  * tetikleyerek dış doğrulama/zenginleştirme (ör. ürün kartı kontrolü) yapılmasını sağlar.
  */
 import React, { useState, useRef, useCallback, useContext } from 'react';
+import { Plus } from 'lucide-react';
 import Chip from '../chip/Chip';
 import { applyCasing, InputSettingsContext, type HarfDonusumu } from './BaseInput';
 import './ChipInput.css';
@@ -45,6 +46,10 @@ export interface ChipInputProps {
   textTransform?: HarfDonusumu;
   className?: string;
   style?: React.CSSProperties;
+  showAddButton?: boolean;
+  onAddClick?: () => void;
+  addButtonLabel?: string;
+  addButtonTitle?: string;
 }
 
 const ChipInput: React.FC<ChipInputProps> = ({
@@ -64,7 +69,11 @@ const ChipInput: React.FC<ChipInputProps> = ({
   harfFormati,
   textTransform,
   className = '',
-  style
+  style,
+  showAddButton = false,
+  onAddClick,
+  addButtonLabel = 'Ekle',
+  addButtonTitle
 }) => {
   const inputContext = useContext(InputSettingsContext);
   const [inputValue, setInputValue] = useState('');
@@ -232,9 +241,11 @@ const ChipInput: React.FC<ChipInputProps> = ({
     }
   };
 
+  const hasAddBtn = Boolean(showAddButton && onAddClick && !disabled);
+
   return (
     <div
-      className={`chip-input-wrapper ${error ? 'is-invalid' : ''} ${disabled ? 'is-disabled' : ''} ${className}`}
+      className={`chip-input-wrapper ${hasAddBtn ? 'has-add-button' : ''} ${error ? 'is-invalid' : ''} ${disabled ? 'is-disabled' : ''} ${className}`}
       style={{ ...(minHeight ? { minHeight } : {}), ...style }}
       onClick={() => {
         if (!disabled) inputRef.current?.focus();
@@ -277,6 +288,20 @@ const ChipInput: React.FC<ChipInputProps> = ({
         disabled={disabled}
         autoComplete="off"
       />
+      {hasAddBtn && (
+        <button
+          type="button"
+          className="chip-input-add-btn"
+          title={addButtonTitle || addButtonLabel}
+          onClick={(e) => {
+            e.stopPropagation();
+            onAddClick?.();
+          }}
+        >
+          <Plus size={15} />
+          {addButtonLabel && <span>{addButtonLabel}</span>}
+        </button>
+      )}
     </div>
   );
 };
