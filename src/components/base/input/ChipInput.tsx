@@ -208,7 +208,15 @@ const ChipInput: React.FC<ChipInputProps> = ({
     >
       {items.map((item) => {
         const chipVariant =
-          item.status === 'primary' || item.status === 'success' ? 'tag' : 'text';
+          item.status === 'warning'
+            ? 'warning'
+            : item.status === 'success'
+              ? 'success'
+              : item.status === 'danger'
+                ? 'danger'
+                : item.status === 'default'
+                  ? 'text'
+                  : 'tag';
         return (
           <Chip
             key={String(item.id)}

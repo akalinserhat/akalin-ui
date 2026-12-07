@@ -1,4 +1,4 @@
-.template-chip-item {
+.akalin-chip.template-chip-item {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -10,39 +10,85 @@
   transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.template-chip-item.is-tag {
+.akalin-chip.template-chip-item.is-tag {
   background: linear-gradient(135deg, var(--accent-primary, #6366f1) 0%, #4f46e5 100%);
   color: #ffffff;
-  padding: 5px 8px 5px 10px;
+  padding: 5px 8px 5px 12px;
+  border: none;
   box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
 }
 
-.template-chip-item.is-text {
+.akalin-chip.template-chip-item.is-warning {
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  color: #ffffff;
+  padding: 5px 8px 5px 12px;
+  border: none;
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.35);
+}
+
+.akalin-chip.template-chip-item.is-success {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  padding: 5px 8px 5px 12px;
+  border: none;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35);
+}
+
+.akalin-chip.template-chip-item.is-danger {
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  color: #ffffff;
+  padding: 5px 8px 5px 12px;
+  border: none;
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.35);
+}
+
+.akalin-chip.template-chip-item.is-text {
   background: var(--bg-secondary);
   color: var(--text-primary);
-  padding: 5px 8px 5px 12px;
+  padding: 5px 10px 5px 12px;
   border: 1px solid var(--glass-border);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
 }
 
-.template-chip-item:not(.disabled):hover {
+.template-drop-zone .akalin-chip.template-chip-item.is-tag,
+.template-drop-zone .akalin-chip.template-chip-item.is-text {
+  padding-left: 6px;
+}
+
+.akalin-chip.template-chip-item:not(.disabled):hover {
   transform: translateY(-2px);
 }
 
-.template-chip-item.is-tag:not(.disabled):hover {
+.akalin-chip.template-chip-item.is-tag:not(.disabled):hover {
   box-shadow: 0 4px 12px rgba(99, 102, 241, 0.5);
 }
 
-.template-chip-item.is-text:not(.disabled):hover {
+.akalin-chip.template-chip-item.is-warning:not(.disabled):hover {
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.5);
+}
+
+.akalin-chip.template-chip-item.is-success:not(.disabled):hover {
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.5);
+}
+
+.akalin-chip.template-chip-item.is-danger:not(.disabled):hover {
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.5);
+}
+
+.akalin-chip.template-chip-item.is-text:not(.disabled):hover {
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08);
 }
 
-.template-chip-text {
+.akalin-chip.template-chip-item.is-dragging {
+  opacity: 0.4;
+}
+
+.akalin-chip .template-chip-text {
   white-space: pre;
 }
 
-.template-chip-subtext {
-  opacity: 0.85;
+.akalin-chip .template-chip-subtext {
+  opacity: 0.88;
   font-size: 12px;
   font-weight: 500;
   overflow: hidden;
@@ -51,7 +97,7 @@
   max-width: 240px;
 }
 
-.template-chip-casing-badge {
+.akalin-chip .template-chip-casing-badge {
   display: inline-flex;
   align-items: center;
   padding: 1px 7px;
@@ -66,13 +112,18 @@
   border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
-.template-chip-item.is-text .template-chip-casing-badge {
-  background: rgba(245, 158, 11, 0.14);
-  color: #fbbf24;
-  border-color: rgba(245, 158, 11, 0.35);
+.akalin-chip.template-chip-item.is-text .template-chip-casing-badge {
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--text-secondary);
+  border-color: var(--glass-border);
 }
 
-.template-chip-btn {
+[data-theme='dark'] .akalin-chip.template-chip-item.is-text .template-chip-casing-badge {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-primary);
+}
+
+.akalin-chip .template-chip-btn {
   background: rgba(255, 255, 255, 0.22);
   border: none;
   border-radius: 50%;
@@ -89,23 +140,23 @@
   flex-shrink: 0;
 }
 
-.template-chip-item.is-text .template-chip-btn {
+.akalin-chip.template-chip-item.is-text .template-chip-btn {
   background: rgba(0, 0, 0, 0.05);
 }
 
-[data-theme='dark'] .template-chip-item.is-text .template-chip-btn {
+[data-theme='dark'] .akalin-chip.template-chip-item.is-text .template-chip-btn {
   background: rgba(255, 255, 255, 0.1);
 }
 
-.template-chip-btn:hover {
+.akalin-chip .template-chip-btn:hover {
   background: rgba(255, 255, 255, 0.4);
   transform: scale(1.1);
 }
 
-.template-chip-item.is-text .template-chip-btn:hover {
+.akalin-chip.template-chip-item.is-text .template-chip-btn:hover {
   background: rgba(0, 0, 0, 0.1);
 }
 
-[data-theme='dark'] .template-chip-item.is-text .template-chip-btn:hover {
+[data-theme='dark'] .akalin-chip.template-chip-item.is-text .template-chip-btn:hover {
   background: rgba(255, 255, 255, 0.2);
 }

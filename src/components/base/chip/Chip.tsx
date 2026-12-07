@@ -6,7 +6,7 @@ import React from 'react';
 import { X } from 'lucide-react';
 import './Chip.css';
 
-export type ChipVariant = 'tag' | 'text';
+export type ChipVariant = 'tag' | 'text' | 'warning' | 'success' | 'danger';
 
 export interface ChipProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> {
   label: React.ReactNode;
@@ -21,6 +21,14 @@ export interface ChipProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 't
   children?: React.ReactNode;
 }
 
+const VARIANT_CLASS_MAP: Record<ChipVariant, string> = {
+  tag: 'is-tag',
+  text: 'is-text',
+  warning: 'is-warning',
+  success: 'is-success',
+  danger: 'is-danger'
+};
+
 const Chip: React.FC<ChipProps> = ({
   label,
   subLabel,
@@ -34,9 +42,10 @@ const Chip: React.FC<ChipProps> = ({
   children,
   ...restProps
 }) => {
+  const variantClass = VARIANT_CLASS_MAP[variant] || 'is-tag';
   return (
     <div
-      className={`template-chip-item ${variant === 'tag' ? 'is-tag' : 'is-text'} ${disabled ? 'disabled' : ''} ${className}`.trim()}
+      className={`akalin-chip template-chip-item ${variantClass} ${disabled ? 'disabled' : ''} ${className}`.trim()}
       title={tooltip}
       {...restProps}
     >
