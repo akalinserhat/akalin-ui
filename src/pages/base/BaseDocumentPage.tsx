@@ -33,6 +33,7 @@ import { useTranslation } from 'react-i18next';
 import { useHeaderApi } from '../../context/HeaderContext';
 import { updateDocumentTitle, autoFocusFirstInput } from '../../utils/domUtils';
 import { createSingletonContext } from '../../utils/createSingletonContext';
+import { usePersistentTab } from '../../hooks/usePersistentTab';
 
 // Hata nesnelerini ve diğer form context verilerini taşımak için
 export const DocumentFormContext = createSingletonContext<{
@@ -333,6 +334,17 @@ const BaseDocumentPage: React.FC<BaseDocumentPageProps> = ({
     useEffect(() => {
         onValidateRef.current = onValidateProp;
     }, [onValidateProp]);
+
+    const documentTabsForHook = useMemo(
+        () => (tabs || []).map((t, idx) => ({ id: (t as any).id ?? idx })),
+        [tabs]
+    );
+    const { activeTabId: effectiveActiveTabId, handleTabChange: handleDocumentTabChange } = usePersistentTab({
+        tabs: documentTabsForHook,
+        activeTabId,
+        onTabChange,
+        pageId: formId
+    });
 
     const isDirtyControlled = propIsDirty !== undefined;
     const initialFormDataRef = useRef<string | null>(null);
@@ -1228,8 +1240,8 @@ const BaseDocumentPage: React.FC<BaseDocumentPageProps> = ({
                         {tabs && tabs.length > 1 ? (
                             <TabLayout
                                 tabs={tabs.map(t => ({ ...t, label: (t as any).label || t.title || (t as any).name })) as any}
-                                activeId={activeTabId}
-                                onChange={onTabChange}
+                                activeId={effectiveActiveTabId}
+                                onChange={handleDocumentTabChange}
                                 rightContent={
                                     (headerActions || documentActionMenu) ? (
                                         <div className="document-page-tab-actions">

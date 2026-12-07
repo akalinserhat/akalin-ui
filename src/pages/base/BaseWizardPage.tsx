@@ -316,7 +316,8 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
     const steps = Children.toArray(children).filter((child) => isValidElement(child)) as React.ReactElement<WizardStepProps>[];
     const totalSteps = steps.length;
 
-    const resolvedStorageKey = storageKey || (id ? `akalin_wizard_step_${id}` : (location?.pathname ? `akalin_wizard_step_${location.pathname.replace(/\/+$/, '')}` : null));
+    const mountPathRef = useRef<string>((location?.pathname || '').replace(/\/+$/, ''));
+    const resolvedStorageKey = storageKey || (id ? `akalin_wizard_step_${id}` : (mountPathRef.current ? `akalin_wizard_step_${mountPathRef.current}` : null));
 
     const getStoredStep = useCallback((): number | null => {
         if (persistStep === false || !resolvedStorageKey) return null;
@@ -476,6 +477,8 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
 
     // Sayfadan tamamen ayrıldığında (alt sayfalara değil, başka bir ana menü/rotaya gidildiğinde) hafızayı temizle
     const currentPathnameRef = useRef(location?.pathname || '');
+    const clearStepFromStorageRef = useRef(clearStepFromStorage);
+    clearStepFromStorageRef.current = clearStepFromStorage;
     useEffect(() => {
         currentPathnameRef.current = location?.pathname || '';
     }, [location?.pathname]);
@@ -490,13 +493,13 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
                 // hafızadaki adımı temizle ki kullanıcı menüden geldiğinde temiz başlasın.
                 const isSubRoute = currentPath && destinationPath.startsWith(currentPath + '/');
                 if (!isSubRoute) {
-                    clearStepFromStorage();
+                    clearStepFromStorageRef.current();
                 }
             } catch (e) {
                 // Ignore
             }
         };
-    }, [clearStepFromStorage]);
+    }, []);
 
     // location.state değiştiğinde (örneğin alt sayfadan geri dönüldüğünde veya isNew ile gelindiğinde) adımı güncelle
     // Sadece gerçek rota geçişlerinde (location.key değiştiğinde) 1 kez işletilir; iç adım değişimlerinde tekrarlanmaz.
@@ -566,6 +569,21 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
     const changeStep = (newIndex: number) => {
         setCurrentStepIndex(newIndex);
         saveStepToStorage(newIndex);
+        if (isTabMode && totalSteps > 1 && persistStep !== false) {
+            try {
+                const targetTabVal = String(steps[newIndex]?.props?.id ?? newIndex);
+                const params = new URLSearchParams(location?.search || '');
+                if (params.get('tab') !== targetTabVal) {
+                    params.set('tab', targetTabVal);
+                    navigate(
+                        { pathname: location?.pathname || window.location.pathname, search: `?${params.toString()}` },
+                        { replace: true, state: location?.state }
+                    );
+                }
+            } catch {
+                // Ignore
+            }
+        }
         if (onStepChange) {
             onStepChange(newIndex);
         }

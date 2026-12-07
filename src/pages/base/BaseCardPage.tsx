@@ -26,6 +26,7 @@ import { Save, Loader2, Sparkles } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useHeaderApi } from '../../context/HeaderContext';
+import { usePersistentTab } from '../../hooks/usePersistentTab';
 
 export interface BreadcrumbSubItem {
   label: string;
@@ -41,6 +42,8 @@ export interface BaseCardPageProps extends Omit<BasePageProps, 'tabs' | 'activeT
   onTabChange?: (tabId: string | number) => void;
   tabHeaderContent?: React.ReactNode;
   hideIfSingleTab?: boolean;
+  persistTab?: boolean;
+  tabStorageKey?: string;
   onAiApply?: (aiData: any, bulutDosyaId?: number | null) => void;
   documentType?: string;
   cardType?: string;
@@ -64,6 +67,8 @@ const BaseCardPage: React.FC<BaseCardPageProps> = ({
   onTabChange,
   tabHeaderContent,
   hideIfSingleTab = true,
+  persistTab = true,
+  tabStorageKey,
   onAiApply,
   documentType,
   cardType,
@@ -347,26 +352,14 @@ const BaseCardPage: React.FC<BaseCardPageProps> = ({
     return [];
   }, [hasExplicitTabs, tabs, children]);
 
-  const [internalActiveTabId, setInternalActiveTabId] = useState<string | number>(
-    () => activeTabId ?? effectiveTabs[0]?.id ?? 'default'
-  );
-
-  useEffect(() => {
-    if (activeTabId !== undefined) {
-      setInternalActiveTabId(activeTabId);
-    }
-  }, [activeTabId]);
-
-  const handleTabChange = useCallback((id: string | number) => {
-    if (activeTabId === undefined) {
-      setInternalActiveTabId(id);
-    }
-    if (onTabChange) {
-      onTabChange(id);
-    }
-  }, [activeTabId, onTabChange]);
-
-  const currentActiveTabId = activeTabId !== undefined ? activeTabId : internalActiveTabId;
+  const { activeTabId: currentActiveTabId, handleTabChange } = usePersistentTab({
+    tabs: effectiveTabs,
+    activeTabId,
+    onTabChange,
+    pageId: id,
+    storageKey: tabStorageKey,
+    persistTab
+  });
 
   return (
     <BasePage

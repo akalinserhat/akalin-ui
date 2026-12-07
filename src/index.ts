@@ -357,6 +357,7 @@ export { useTableNavigation, type TableNavigationProps } from './hooks/useTableN
 export { useTableAction } from './hooks/useTableAction';
 export { useFormAutoFocus } from './hooks/useFormAutoFocus';
 export { useDocumentLayout } from './hooks/useDocumentLayout';
+export { usePersistentTab, type UsePersistentTabOptions, type PersistentTabItem } from './hooks/usePersistentTab';
 export { useCardValidation } from './hooks/UI/useCardValidation';
 export { useCardRules } from './hooks/UI/useCardRules';
 export { useDocumentRules } from './hooks/UI/useDocumentRules';
