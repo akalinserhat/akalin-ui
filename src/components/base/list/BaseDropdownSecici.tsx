@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useContext, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Minus, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, Minus, Plus, Trash2, X } from 'lucide-react';
 import { DocumentHeaderFieldContext } from '../../../pages/base/BaseDocumentPage';
 import { focusNextElement } from '../../../utils/domUtils';
 
@@ -39,6 +39,10 @@ export interface BaseDropdownSeciciProps {
     openOnClick?: boolean;
     emptyMessage?: string;
     autoFocusNext?: boolean;
+    onCreateOption?: (text: string) => Promise<void> | void;
+    createOptionLabel?: (text: string) => string;
+    createOptionActionLabel?: string;
+    createOptionPlaceholder?: string;
 }
 
 /**
@@ -235,16 +239,24 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
     displayText,
     openOnClick = true,
     emptyMessage = "Sonuç bulunamadı",
-    autoFocusNext = true
+    autoFocusNext = true,
+    onCreateOption,
+    createOptionLabel,
+    createOptionActionLabel,
+    createOptionPlaceholder
 }) => {
     const headerFieldContext = useContext(DocumentHeaderFieldContext);
     const effectiveError = Boolean(error || headerFieldContext?.hasError);
+    const isCreatable = Boolean(onCreateOption);
 
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [focusedIndex, setFocusedIndex] = useState(0);
     const [searchQuery, setSearchQuery] = useState('');
+    const [isCreatingInline, setIsCreatingInline] = useState(false);
+    const [isSubmittingCreate, setIsSubmittingCreate] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
     const dropdownRef = useRef<HTMLDivElement>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
     const searchStringRef = useRef<string>('');
 
     // Çoklu seçim için normalize edilmiş seçili ID dizisi
@@ -310,12 +322,31 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
             if (isOutsideContainer && isOutsideDropdown) {
                 searchStringRef.current = '';
                 setSearchQuery('');
+                setIsCreatingInline(false);
                 setIsDropdownOpen(false);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
+
+    const getOptionLabelText = (opt: DropdownOption): string => {
+        if (typeof opt.label === 'string') return opt.label;
+        if (opt.searchText) return opt.searchText;
+        const extracted = extractTextFromNode(opt.label);
+        return extracted.trim() ? extracted : `Seçildi (${opt.id})`;
+    };
+
+    const trimmedQuery = searchQuery.trim();
+    const hasExactQueryMatch = useMemo(() => {
+        if (!trimmedQuery) return false;
+        const lowerQ = trimmedQuery.toLocaleLowerCase('tr-TR');
+        return options.some((opt) => getOptionLabelText(opt).toLocaleLowerCase('tr-TR') === lowerQ);
+    }, [options, trimmedQuery]);
+
+    const showInlineCreateRow = Boolean(isCreatable && trimmedQuery && !hasExactQueryMatch);
+    const showCreateStarterRow = Boolean(isCreatable && !trimmedQuery && createOptionActionLabel);
+    const hasBottomActionRow = Boolean(extraAction || showInlineCreateRow || showCreateStarterRow);
 
     // Dropdown açıldığında veya arama değiştiğinde odaklanan öğeyi ayarla
     useEffect(() => {
@@ -328,10 +359,10 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                     setFocusedIndex(0);
                 }
             } else {
-                setFocusedIndex(filteredOptions.length > 0 ? 0 : (extraAction ? 0 : -1));
+                setFocusedIndex(filteredOptions.length > 0 ? 0 : (hasBottomActionRow ? 0 : -1));
             }
         }
-    }, [isDropdownOpen, searchQuery, value, filteredOptions.length, extraAction]);
+    }, [isDropdownOpen, searchQuery, value, filteredOptions.length, hasBottomActionRow]);
 
     // Odaklanan item'ı kaydır
     useEffect(() => {
@@ -374,9 +405,50 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
     const isAllOptionItem = (opt?: DropdownOption) =>
         Boolean(opt && (opt.isAllOption || String(opt.id) === 'all'));
 
-    const handleSelect = (optionId: any) => {
+    const submitCreateOption = async (rawText: string) => {
+        const text = rawText.trim();
+        if (!text || !onCreateOption || isSubmittingCreate) return;
+        setIsSubmittingCreate(true);
+        try {
+            await onCreateOption(text);
+            searchStringRef.current = '';
+            setSearchQuery('');
+            setIsCreatingInline(false);
+            setIsDropdownOpen(false);
+            if (autoFocusNext) {
+                focusNextElement(containerRef.current);
+            }
+        } catch {
+            // Hata durumunda kullanıcının yazdığı metni ve giriş alanını koru
+            requestAnimationFrame(() => inputRef.current?.focus());
+        } finally {
+            setIsSubmittingCreate(false);
+        }
+    };
+
+    const startInlineCreate = () => {
         searchStringRef.current = '';
         setSearchQuery('');
+        setIsCreatingInline(true);
+        setIsDropdownOpen(true);
+        requestAnimationFrame(() => {
+            inputRef.current?.focus();
+        });
+    };
+
+    const handleSelect = (optionId: any) => {
+        if (optionId === 'CREATE_INLINE_OPTION') {
+            if (trimmedQuery && !hasExactQueryMatch) {
+                void submitCreateOption(trimmedQuery);
+            } else {
+                startInlineCreate();
+            }
+            return;
+        }
+
+        searchStringRef.current = '';
+        setSearchQuery('');
+        setIsCreatingInline(false);
 
         if (optionId === 'EXTRA_ACTION' && extraAction) {
             setIsDropdownOpen(false);
@@ -457,28 +529,31 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
-        if (disabled) return;
-        const totalItems = filteredOptions.length + (extraAction ? 1 : 0);
+        if (disabled || isSubmittingCreate) return;
+        const totalItems = filteredOptions.length + (hasBottomActionRow ? 1 : 0);
 
-        // Alphanumeric search (Typeahead)
-        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-            if (e.key === ' ' && !isDropdownOpen) {
+        // Creatable modda native input yazımına izin ver (sadece navigasyon/aksiyon tuşlarını yakala)
+        if (!isCreatable) {
+            // Alphanumeric search (Typeahead)
+            if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                if (e.key === ' ' && !isDropdownOpen) {
+                    e.preventDefault();
+                    setIsDropdownOpen(true);
+                    return;
+                }
+                if (e.key === ' ' && searchStringRef.current.length === 0) {
+                    return;
+                }
+
                 e.preventDefault();
-                setIsDropdownOpen(true);
+                if (!isDropdownOpen) {
+                    setIsDropdownOpen(true);
+                }
+
+                searchStringRef.current += e.key;
+                setSearchQuery(searchStringRef.current);
                 return;
             }
-            if (e.key === ' ' && searchStringRef.current.length === 0) {
-                return;
-            }
-
-            e.preventDefault();
-            if (!isDropdownOpen) {
-                setIsDropdownOpen(true);
-            }
-
-            searchStringRef.current += e.key;
-            setSearchQuery(searchStringRef.current);
-            return;
         }
 
         switch (e.key) {
@@ -498,11 +573,17 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                 break;
             case 'Enter':
                 e.preventDefault();
-                if (isDropdownOpen) {
-                    if (extraAction && focusedIndex === filteredOptions.length) {
+                if (isCreatable && isCreatingInline && trimmedQuery && !hasExactQueryMatch) {
+                    void submitCreateOption(trimmedQuery);
+                } else if (isDropdownOpen) {
+                    if ((showInlineCreateRow || showCreateStarterRow) && focusedIndex === filteredOptions.length) {
+                        handleSelect('CREATE_INLINE_OPTION');
+                    } else if (extraAction && focusedIndex === filteredOptions.length) {
                         handleSelect('EXTRA_ACTION');
                     } else if (filteredOptions[focusedIndex]) {
                         handleSelect(filteredOptions[focusedIndex].id);
+                    } else if (showInlineCreateRow) {
+                        void submitCreateOption(trimmedQuery);
                     }
                 } else {
                     setIsDropdownOpen(true);
@@ -512,23 +593,19 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
             case 'Tab':
                 searchStringRef.current = '';
                 setSearchQuery('');
+                setIsCreatingInline(false);
                 setIsDropdownOpen(false);
                 break;
             case 'Backspace':
-                e.preventDefault();
-                if (searchStringRef.current.length > 0) {
-                    searchStringRef.current = searchStringRef.current.slice(0, -1);
-                    setSearchQuery(searchStringRef.current);
+                if (!isCreatable) {
+                    e.preventDefault();
+                    if (searchStringRef.current.length > 0) {
+                        searchStringRef.current = searchStringRef.current.slice(0, -1);
+                        setSearchQuery(searchStringRef.current);
+                    }
                 }
                 break;
         }
-    };
-
-    const getOptionLabelText = (opt: DropdownOption): string => {
-        if (typeof opt.label === 'string') return opt.label;
-        if (opt.searchText) return opt.searchText;
-        const extracted = extractTextFromNode(opt.label);
-        return extracted.trim() ? extracted : `Seçildi (${opt.id})`;
     };
 
     let resolvedDisplayText = displayText;
@@ -562,7 +639,9 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
         ? selectedIds.length > 0 && !(selectedIds.length === 1 && selectedIds[0] === 'all')
         : Boolean(value);
 
-    const inputValue = (isDropdownOpen && searchQuery) ? searchQuery : (resolvedDisplayText || '');
+    const inputValue = (isCreatingInline || (isDropdownOpen && (isCreatable ? searchQuery !== '' : Boolean(searchQuery))))
+        ? searchQuery
+        : (resolvedDisplayText || '');
 
     return (
         <div
@@ -576,6 +655,7 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                 if (isOutsideContainer && isOutsideDropdown) {
                     searchStringRef.current = '';
                     setSearchQuery('');
+                    setIsCreatingInline(false);
                     setIsDropdownOpen(false);
                 }
             }}
@@ -583,28 +663,64 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
         >
             <div className={`dropdown-secici-wrapper ${effectiveError ? 'is-invalid' : ''}`}>
                 <input
+                    ref={inputRef}
                     id={id || 'dropdown-secici'}
                     type="text"
-                    className={`form-input ${effectiveError ? 'is-invalid' : ''} ${clearable && hasEffectiveValue ? 'has-clear' : ''}`}
+                    className={`form-input ${effectiveError ? 'is-invalid' : ''} ${(clearable && hasEffectiveValue) || isCreatingInline ? 'has-clear' : ''}`}
                     value={inputValue}
-                    onChange={() => { }}
+                    onChange={(e) => {
+                        if (!isCreatable || disabled || isSubmittingCreate) return;
+                        const val = e.target.value;
+                        searchStringRef.current = val;
+                        setSearchQuery(val);
+                        if (!isDropdownOpen) {
+                            setIsDropdownOpen(true);
+                        }
+                    }}
                     onKeyDown={handleKeyDown}
                     onClick={() => {
                         if (openOnClick && !disabled && !isDropdownOpen) {
                             setIsDropdownOpen(true);
                         }
                     }}
-                    disabled={disabled}
-                    readOnly
-                    placeholder={placeholder || 'Seçiniz...'}
+                    disabled={disabled || isSubmittingCreate}
+                    readOnly={!(isCreatable && (isDropdownOpen || isCreatingInline))}
+                    placeholder={
+                        isCreatingInline
+                            ? (createOptionPlaceholder || 'Yeni grup adını yazıp Enter\'a basın...')
+                            : (placeholder || 'Seçiniz...')
+                    }
                     autoComplete="off"
                 />
                 <div className="dropdown-action-container">
+                    {showInlineCreateRow && (
+                        <button
+                            type="button"
+                            onMouseDown={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                void submitCreateOption(trimmedQuery);
+                            }}
+                            disabled={disabled || isSubmittingCreate}
+                            tabIndex={-1}
+                            title={createOptionLabel ? createOptionLabel(trimmedQuery) : `"${trimmedQuery}" oluştur`}
+                            className="dropdown-action-btn dropdown-create-confirm-btn"
+                        >
+                            <Check size={16} />
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={(e) => {
                             e.stopPropagation();
-                            if (disabled) return;
+                            if (disabled || isSubmittingCreate) return;
+                            if (isCreatingInline) {
+                                searchStringRef.current = '';
+                                setSearchQuery('');
+                                setIsCreatingInline(false);
+                                setIsDropdownOpen(false);
+                                return;
+                            }
                             if (clearable && hasEffectiveValue) {
                                 // For dropdowns, immediately clear without alert, as standard dropdowns do
                                 const allOpt = options.find((o) => isAllOptionItem(o));
@@ -621,12 +737,16 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                                 setIsDropdownOpen(!isDropdownOpen);
                             }
                         }}
-                        disabled={disabled}
+                        disabled={disabled || isSubmittingCreate}
                         tabIndex={-1}
-                        title={(clearable && hasEffectiveValue) ? "Seçimi Temizle" : "Seçim Menüsü"}
+                        title={
+                            isCreatingInline
+                                ? 'İptal'
+                                : ((clearable && hasEffectiveValue) ? "Seçimi Temizle" : "Seçim Menüsü")
+                        }
                         className="dropdown-action-btn"
                     >
-                        {(clearable && hasEffectiveValue) ? <X size={16} /> : <ChevronDown size={16} />}
+                        {(isCreatingInline || (clearable && hasEffectiveValue)) ? <X size={16} /> : <ChevronDown size={16} />}
                     </button>
                 </div>
             </div>
@@ -870,7 +990,29 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                             })
                         )}
 
-                        {extraAction && (
+                        {(showInlineCreateRow || showCreateStarterRow) ? (
+                            <div
+                                className={`tree-node tree-node-extra-action ${focusedIndex === filteredOptions.length ? 'focused' : ''}`}
+                                onMouseDown={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    if (e.nativeEvent && e.nativeEvent.stopImmediatePropagation) {
+                                        e.nativeEvent.stopImmediatePropagation();
+                                    }
+                                    handleSelect('CREATE_INLINE_OPTION');
+                                }}
+                                onMouseEnter={() => setFocusedIndex(filteredOptions.length)}
+                            >
+                                <div className="tree-node-content flex items-center">
+                                    <span className="mr-2 flex items-center"><Plus size={14} /></span>
+                                    <span className="tree-node-label">
+                                        {showInlineCreateRow
+                                            ? (createOptionLabel ? createOptionLabel(trimmedQuery) : `"${trimmedQuery}" oluştur`)
+                                            : createOptionActionLabel}
+                                    </span>
+                                </div>
+                            </div>
+                        ) : extraAction && (
                             <div
                                 className={`tree-node tree-node-extra-action ${focusedIndex === filteredOptions.length ? 'focused' : ''}`}
                                 onMouseDown={(e) => {
