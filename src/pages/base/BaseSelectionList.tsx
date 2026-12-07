@@ -189,85 +189,164 @@ const matchesFieldValue = (val: string, term: string): boolean => {
   return lowerVal.startsWith(lowerTerm);
 };
 
-const getItemCompletionToken = (
+interface CompletionMatchResult {
+  token: string;
+  detectedFieldId?: string;
+}
+
+const extractWordMatch = (text: string, cleanPartial: string): string | null => {
+  const lowerPartial = cleanPartial.replace(/\*/g, '').toLocaleLowerCase('tr-TR');
+  if (!lowerPartial) return null;
+  const words = text.split(/[\s\-_/(),.;:]+/).filter(Boolean);
+  const matchedWord = words.find((w) => w.toLocaleLowerCase('tr-TR').startsWith(lowerPartial));
+  if (matchedWord) return matchedWord;
+  const containsWord = words.find((w) => w.toLocaleLowerCase('tr-TR').includes(lowerPartial));
+  return containsWord || null;
+};
+
+const resolveCompletionMatch = (
   item: any,
   searchType: string | undefined,
   fallbackKey: string | number,
-  partialTerm?: string
-): string => {
-  if (!item || typeof item !== 'object') return String(fallbackKey);
-  const pickFirst = (vals: any[]) => {
-    for (const v of vals) {
-      if (v !== undefined && v !== null && String(v).trim() !== '') {
-        return String(v).trim();
-      }
-    }
-    return '';
-  };
-
-  if (searchType === 'Ad' || searchType === 'UrunAdi') {
-    const found = pickFirst([item.ad, item.adi, item.adUnvan, item.urunAdi, item.tanim, item.name, item.kod]);
-    if (found) return found;
-  } else if (searchType === 'Barkod') {
-    const found = pickFirst([item.barkod, item.kod]);
-    if (found) return found;
-  } else if (searchType === 'UreticiKodu') {
-    const found = pickFirst([item.ureticiKodu, item.kod]);
-    if (found) return found;
-  } else if (searchType === 'Grup') {
-    const found = pickFirst([item.grupAdi, item.kod]);
-    if (found) return found;
+  partialTerm?: string,
+  searchableFields?: any[]
+): CompletionMatchResult => {
+  if (!item || typeof item !== 'object') {
+    return { token: String(fallbackKey) };
   }
 
-  const orderedCandidates = [
-    item.kod,
-    item.kodu,
-    item.urunKodu,
-    item.ureticiKodu,
-    item.barkod,
-    item.belgeNo,
-    item.ad,
-    item.adUnvan,
-    item.adi,
-    item.name,
-    item.tanim,
-    item.grupAdi
-  ]
-    .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
-    .map((v) => String(v).trim());
+  const fieldGroups: Array<{ ids: string[]; vals: any[]; isDescriptive?: boolean }> = [
+    { ids: ['Kod', 'UrunKodu'], vals: [item.kod, item.kodu, item.urunKodu, item.belgeNo] },
+    { ids: ['UreticiKodu'], vals: [item.ureticiKodu] },
+    { ids: ['Barkod'], vals: [item.barkod] },
+    { ids: ['Grup'], vals: [item.grupAdi, item.markaAdi, item.marka], isDescriptive: true },
+    {
+      ids: ['Ad', 'UrunAdi'],
+      vals: [item.ad, item.adi, item.adUnvan, item.urunAdi, item.tanim, item.name],
+      isDescriptive: true
+    }
+  ];
+
+  const availableFieldIds = new Set(
+    (searchableFields || []).map((f: any) => String(f?.id || '')).filter(Boolean)
+  );
+  const resolveAvailableId = (ids: string[]) => {
+    if (availableFieldIds.size === 0) return ids[0];
+    return ids.find((id) => availableFieldIds.has(id));
+  };
+
+  const isSpecificSearchType = Boolean(
+    searchType && searchType !== 'Tumu' && searchType !== 'All'
+  );
+
+  const orderedGroups = isSpecificSearchType
+    ? [
+        ...fieldGroups.filter((g) => g.ids.includes(searchType!)),
+        ...fieldGroups.filter((g) => !g.ids.includes(searchType!))
+      ]
+    : fieldGroups;
 
   const cleanPartial = (partialTerm || '').trim();
   if (cleanPartial && cleanPartial !== '*') {
-    const directMatch = orderedCandidates.find((val) => matchesFieldValue(val, cleanPartial));
-    if (directMatch) return directMatch;
+    // 1. Öncelik: Alan değerinin başından veya wildcard kalıbıyla birebir eşleşmesi
+    for (const group of orderedGroups) {
+      for (const rawVal of group.vals) {
+        if (rawVal === undefined || rawVal === null) continue;
+        const val = String(rawVal).trim();
+        if (!val) continue;
+        if (matchesFieldValue(val, cleanPartial)) {
+          const token = group.isDescriptive
+            ? extractWordMatch(val, cleanPartial) || val
+            : val;
+          return {
+            token,
+            detectedFieldId: isSpecificSearchType ? undefined : resolveAvailableId(group.ids)
+          };
+        }
+      }
+    }
 
+    // 2. Öncelik: Alan değerinin içinde kelime veya alt metin olarak geçmesi (örn: ad içinde "BOSCH")
     const lowerPartial = cleanPartial.replace(/\*/g, '').toLocaleLowerCase('tr-TR');
     if (lowerPartial) {
-      const containsMatch = orderedCandidates.find((val) =>
-        val.toLocaleLowerCase('tr-TR').includes(lowerPartial)
-      );
-      if (containsMatch) return containsMatch;
+      for (const group of orderedGroups) {
+        for (const rawVal of group.vals) {
+          if (rawVal === undefined || rawVal === null) continue;
+          const val = String(rawVal).trim();
+          if (!val) continue;
+          if (val.toLocaleLowerCase('tr-TR').includes(lowerPartial)) {
+            const token = group.isDescriptive
+              ? extractWordMatch(val, cleanPartial) || val
+              : val;
+            return {
+              token,
+              detectedFieldId: isSpecificSearchType ? undefined : resolveAvailableId(group.ids)
+            };
+          }
+        }
+      }
     }
   }
 
-  return orderedCandidates[0] || String(fallbackKey);
+  // Eşleşme yoksa veya terim "*" ise varsayılan ilk kodu/adı döndür
+  for (const group of orderedGroups) {
+    for (const rawVal of group.vals) {
+      if (rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== '') {
+        return { token: String(rawVal).trim() };
+      }
+    }
+  }
+  return { token: String(fallbackKey) };
 };
 
-const buildCompletedGlobalSearchTerm = (currentValue: string, token: string): string => {
+const tokenExistsInOtherItems = (
+  token: string,
+  clickedKey: string | number,
+  items: any[],
+  resolveKey: (item: any) => string | number,
+  searchType?: string
+): boolean => {
+  const lowerToken = token.trim().toLocaleLowerCase('tr-TR');
+  if (!lowerToken) return false;
+
+  return items.some((other) => {
+    if (resolveKey(other) === clickedKey) return false;
+    const candidates = getItemSearchableStrings(other, searchType);
+    return candidates.some((c) => {
+      const lowerC = c.toLocaleLowerCase('tr-TR');
+      if (lowerC === lowerToken) return true;
+      const words = lowerC.split(/[\s\-_/(),.;:]+/).filter(Boolean);
+      return words.includes(lowerToken);
+    });
+  });
+};
+
+const buildCompletedGlobalSearchTerm = (
+  currentValue: string,
+  token: string,
+  existsInOthers: boolean
+): string => {
   const trimmed = currentValue.trim();
   if (!trimmed) return token;
-  if (!trimmed.includes(',')) return token;
 
-  const rawParts = trimmed.split(',');
+  const rawParts = trimmed.includes(',') ? trimmed.split(',') : [trimmed];
   const prefixParts = rawParts
     .slice(0, -1)
     .map((p) => p.trim())
     .filter(Boolean);
+  const lastPart = (rawParts[rawParts.length - 1] || '').trim();
 
   const lowerToken = token.toLocaleLowerCase('tr-TR');
-  const alreadyExists = prefixParts.some((p) => p.toLocaleLowerCase('tr-TR') === lowerToken);
-  const nextParts = alreadyExists ? prefixParts : [...prefixParts, token];
-  return nextParts.join(', ');
+  const alreadyInPrefix = prefixParts.some((p) => p.toLocaleLowerCase('tr-TR') === lowerToken);
+  const nextPrefix = alreadyInPrefix ? prefixParts : [...prefixParts, token];
+
+  if (existsInOthers || !lastPart || lastPart.toLocaleLowerCase('tr-TR') === lowerToken) {
+    // Diğer kayıtlarda da varsa (ör. BOS -> BOSCH) kısmi parçayı tamamla
+    return nextPrefix.join(', ');
+  }
+
+  // Yalnızca tıklanan kayıtta varsa (ör. SMS26 -> SMS26DW00T, SMS26) kısmı aramanın soluna virgülle ekle
+  return [...nextPrefix, lastPart].join(', ');
 };
 
 const BaseSelectionList = <T extends Record<string, any> = any>({
@@ -700,10 +779,29 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
       const lastPartialTerm = rawValue.includes(',')
         ? (rawValue.split(',').pop() || '').trim()
         : rawValue.trim();
-      const token = getItemCompletionToken(item, searchType, resolveItemKey(item), lastPartialTerm);
+      const clickedKey = resolveItemKey(item);
+      const { token, detectedFieldId } = resolveCompletionMatch(
+        item,
+        searchType,
+        clickedKey,
+        lastPartialTerm,
+        searchableFields
+      );
       if (token) {
-        const nextTerm = buildCompletedGlobalSearchTerm(rawValue, token);
-        window.dispatchEvent(new CustomEvent('set-global-search-term', { detail: nextTerm }));
+        const effectiveFieldId = detectedFieldId || searchType;
+        const existsInOthers = tokenExistsInOtherItems(
+          token,
+          clickedKey,
+          currentData,
+          resolveItemKey,
+          effectiveFieldId
+        );
+        const nextTerm = buildCompletedGlobalSearchTerm(rawValue, token, existsInOthers);
+        window.dispatchEvent(
+          new CustomEvent('set-global-search-term', {
+            detail: detectedFieldId ? { value: nextTerm, typeId: detectedFieldId } : nextTerm
+          })
+        );
       }
     }
 
@@ -755,7 +853,7 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
     if (onRowClick) {
       onRowClick(item, e);
     }
-  }, [effectiveIsMultiSelect, syncWithGlobalSearch, currentData, resolveItemKey, notifySelectionChange, onRowClick]);
+  }, [effectiveIsMultiSelect, syncWithGlobalSearch, searchableFields, currentData, resolveItemKey, notifySelectionChange, onRowClick]);
 
   // Çift Tıklama (Hızlı Seçim ve Onaylama)
   const handleRowDoubleClick = useCallback((item: T, e: React.MouseEvent) => {
