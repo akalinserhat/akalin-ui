@@ -680,19 +680,32 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
     setCurrentData(newData);
     if (pendingPinnedAutoSelectRef.current && pinnedKeysRef.current.size > 0) {
       pendingPinnedAutoSelectRef.current = false;
-      const next = new Map<string | number, T>();
-      for (const item of newData) {
-        const key = resolveItemKey(item);
-        if (pinnedKeysRef.current.has(key)) {
-          next.set(key, item);
-          if (!effectiveIsMultiSelect) break;
+      setInternalSelectedMap((prev) => {
+        const next = new Map<string | number, T>();
+        if (effectiveIsMultiSelect) {
+          // Mevcut listede hala bulunan önceki seçimleri koru
+          newData.forEach((item) => {
+            const key = resolveItemKey(item);
+            if (prev.has(key) || pinnedKeysRef.current.has(key)) {
+              next.set(key, item);
+            }
+          });
+        } else {
+          for (const item of newData) {
+            const key = resolveItemKey(item);
+            if (pinnedKeysRef.current.has(key)) {
+              next.set(key, item);
+              break;
+            }
+          }
         }
-      }
-      if (next.size > 0) {
-        setInternalSelectedMap(next);
-        notifySelectionChange(next);
-        lastClickedIndexRef.current = 0;
-      }
+        if (next.size > 0) {
+          notifySelectionChange(next);
+          lastClickedIndexRef.current = 0;
+          return next;
+        }
+        return prev;
+      });
     }
     if (onDataChange) {
       onDataChange(newData);
@@ -773,6 +786,7 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
       isCtrlOrCmd && syncWithGlobalSearch && currentGlobalSearch.length > 0 && typeof window !== 'undefined'
     );
 
+    let didUpdateGlobalSearch = false;
     if (shouldCompleteGlobalSearch) {
       const searchType = String(globalState.searchType || globalState.type || 'Tumu');
       const rawValue = String(globalState.value ?? '');
@@ -811,11 +825,17 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
           token,
           existsInOthers || allVisibleItemsSelected
         );
-        window.dispatchEvent(
-          new CustomEvent('set-global-search-term', {
-            detail: detectedFieldId ? { value: nextTerm, typeId: detectedFieldId } : nextTerm
-          })
-        );
+
+        const isSameTerm = nextTerm.trim() === rawValue.trim();
+        const isSameType = !detectedFieldId || detectedFieldId === searchType;
+        if (!isSameTerm || !isSameType) {
+          didUpdateGlobalSearch = true;
+          window.dispatchEvent(
+            new CustomEvent('set-global-search-term', {
+              detail: detectedFieldId ? { value: nextTerm, typeId: detectedFieldId } : nextTerm
+            })
+          );
+        }
       }
     }
 
@@ -824,7 +844,7 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
         const next = new Map(isCtrlOrCmd ? prev : undefined);
         const key = resolveItemKey(item);
 
-        if (shouldCompleteGlobalSearch) {
+        if (didUpdateGlobalSearch) {
           next.set(key, item);
         } else if (isCtrlOrCmd) {
           // CTRL basılıyken: Tıklandıkça seçim eklenir / kaldırılır
