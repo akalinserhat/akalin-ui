@@ -424,7 +424,7 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
     const isAllOptionItem = (opt?: DropdownOption) =>
         Boolean(opt && (opt.isAllOption || String(opt.id) === 'all'));
 
-    const submitCreateOption = async (rawText: string) => {
+    const submitCreateOption = async (rawText: string, forceFocusNext = false) => {
         const trimmed = rawText.trim();
         if (!trimmed || !onCreateOption || isSubmittingCreate) return;
         const text = activeCasing ? applyCasing(trimmed, activeCasing) : trimmed;
@@ -435,7 +435,7 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
             setSearchQuery('');
             setIsCreatingInline(false);
             setIsDropdownOpen(false);
-            if (autoFocusNext) {
+            if (autoFocusNext || forceFocusNext) {
                 focusNextElement(containerRef.current);
             }
         } catch {
@@ -610,7 +610,34 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                 }
                 break;
             case 'Escape':
+                searchStringRef.current = '';
+                setSearchQuery('');
+                setIsCreatingInline(false);
+                setIsDropdownOpen(false);
+                break;
             case 'Tab':
+                if (isCreatable && (isDropdownOpen || isCreatingInline)) {
+                    if (showInlineCreateRow) {
+                        e.preventDefault();
+                        void submitCreateOption(trimmedQuery, true);
+                        return;
+                    }
+                    if (trimmedQuery && hasExactQueryMatch) {
+                        const exactOpt = options.find(
+                            (opt) => getOptionLabelText(opt).toLocaleLowerCase('tr-TR') === trimmedQuery.toLocaleLowerCase('tr-TR')
+                        );
+                        if (exactOpt) {
+                            searchStringRef.current = '';
+                            setSearchQuery('');
+                            setIsCreatingInline(false);
+                            setIsDropdownOpen(false);
+                            if (onChange) {
+                                onChange(exactOpt.id, exactOpt.rawValue);
+                            }
+                            return;
+                        }
+                    }
+                }
                 searchStringRef.current = '';
                 setSearchQuery('');
                 setIsCreatingInline(false);
@@ -714,6 +741,9 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                     onClick={() => {
                         if (openOnClick && !disabled && !isDropdownOpen) {
                             setIsDropdownOpen(true);
+                            if (isCreatable && hasEffectiveValue && !searchQuery) {
+                                requestAnimationFrame(() => inputRef.current?.select());
+                            }
                         }
                     }}
                     disabled={disabled || isSubmittingCreate}
