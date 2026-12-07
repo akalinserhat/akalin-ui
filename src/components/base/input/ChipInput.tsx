@@ -7,7 +7,7 @@
  * tetikleyerek dış doğrulama/zenginleştirme (ör. ürün kartı kontrolü) yapılmasını sağlar.
  */
 import React, { useState, useRef, useCallback } from 'react';
-import { X } from 'lucide-react';
+import Chip from '../chip/Chip';
 import './ChipInput.css';
 
 export type ChipInputDelimiter = 'space' | 'comma' | 'both';
@@ -206,32 +206,23 @@ const ChipInput: React.FC<ChipInputProps> = ({
         if (!disabled) inputRef.current?.focus();
       }}
     >
-      {items.map((item) => (
-        <span
-          key={String(item.id)}
-          className={`chip-input-chip status-${item.status || 'default'}`}
-          title={item.tooltip}
-        >
-          {item.icon && <span className="chip-input-chip-icon">{item.icon}</span>}
-          <span className="chip-input-chip-label">{item.label}</span>
-          {item.subLabel && (
-            <span className="chip-input-chip-sublabel">{item.subLabel}</span>
-          )}
-          {item.badge && (
-            <span className="chip-input-chip-badge">{item.badge}</span>
-          )}
-          {!disabled && (
-            <button
-              type="button"
-              className="chip-input-chip-remove"
-              onClick={(e) => handleRemove(item, e)}
-              aria-label="Kaldır"
-            >
-              <X size={12} />
-            </button>
-          )}
-        </span>
-      ))}
+      {items.map((item) => {
+        const chipVariant =
+          item.status === 'primary' || item.status === 'success' ? 'tag' : 'text';
+        return (
+          <Chip
+            key={String(item.id)}
+            label={item.label}
+            subLabel={item.subLabel}
+            badge={item.badge}
+            icon={item.icon}
+            variant={chipVariant}
+            disabled={disabled}
+            tooltip={item.tooltip}
+            onRemove={!disabled ? (e) => handleRemove(item, e) : undefined}
+          />
+        );
+      })}
       <input
         ref={inputRef}
         type="text"

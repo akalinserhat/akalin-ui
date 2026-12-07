@@ -1,0 +1,111 @@
+.template-chip-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: var(--md3-shape-full, 9999px);
+  user-select: none;
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.template-chip-item.is-tag {
+  background: linear-gradient(135deg, var(--accent-primary, #6366f1) 0%, #4f46e5 100%);
+  color: #ffffff;
+  padding: 5px 8px 5px 10px;
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
+}
+
+.template-chip-item.is-text {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  padding: 5px 8px 5px 12px;
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.template-chip-item:not(.disabled):hover {
+  transform: translateY(-2px);
+}
+
+.template-chip-item.is-tag:not(.disabled):hover {
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.5);
+}
+
+.template-chip-item.is-text:not(.disabled):hover {
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08);
+}
+
+.template-chip-text {
+  white-space: pre;
+}
+
+.template-chip-subtext {
+  opacity: 0.85;
+  font-size: 12px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.template-chip-casing-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--md3-shape-full, 9999px);
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  margin-left: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.template-chip-item.is-text .template-chip-casing-badge {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.template-chip-btn {
+  background: rgba(255, 255, 255, 0.22);
+  border: none;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: inherit;
+  padding: 0;
+  transition: all 0.2s ease;
+  margin-left: 2px;
+  flex-shrink: 0;
+}
+
+.template-chip-item.is-text .template-chip-btn {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+[data-theme='dark'] .template-chip-item.is-text .template-chip-btn {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.template-chip-btn:hover {
+  background: rgba(255, 255, 255, 0.4);
+  transform: scale(1.1);
+}
+
+.template-chip-item.is-text .template-chip-btn:hover {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+[data-theme='dark'] .template-chip-item.is-text .template-chip-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
