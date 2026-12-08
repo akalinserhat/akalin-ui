@@ -350,6 +350,31 @@ const buildCompletedGlobalSearchTerm = (
   return [...nextPrefix, lastPart].join(', ');
 };
 
+const buildGlobalSearchAfterDeselection = (
+  currentValue: string,
+  tokensToRemove: string[]
+): string => {
+  const trimmed = currentValue.trim();
+  if (!trimmed || tokensToRemove.length === 0) return trimmed;
+
+  const removeSet = new Set(
+    tokensToRemove
+      .map((t) => t.trim().toLocaleLowerCase('tr-TR'))
+      .filter(Boolean)
+  );
+  if (removeSet.size === 0) return trimmed;
+
+  const parts = (trimmed.includes(',') ? trimmed.split(',') : [trimmed])
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const remainingParts = parts.filter(
+    (part) => !removeSet.has(part.toLocaleLowerCase('tr-TR'))
+  );
+
+  return remainingParts.join(', ');
+};
+
 const BaseSelectionList = <T extends Record<string, any> = any>({
   // BasePage props
   inModal = true,
@@ -460,6 +485,11 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
   const isInitialSearchPendingRef = useRef<boolean>(Boolean(effectiveInitialSearch));
   const pinnedKeysRef = useRef<Set<string | number>>(new Set());
   const pendingPinnedAutoSelectRef = useRef<boolean>(false);
+  const addedSearchTokensByKeyRef = useRef<Map<string | number, string>>(new Map());
+  const userSelectedKeysRef = useRef<Set<string | number>>(new Set());
+  const manuallyDeselectedKeysRef = useRef<Set<string | number>>(new Set());
+  const suppressAutoSelectRef = useRef<boolean>(false);
+  const fetchRequestIdRef = useRef<number>(0);
 
   useEffect(() => {
     effectiveInitialSearchRef.current = effectiveInitialSearch;
@@ -472,6 +502,11 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
     if (typeof window === 'undefined') return;
     const handleGlobalSearchSync = (e: any) => {
       const val = e?.detail?.value ?? '';
+      if (!String(val).trim()) {
+        addedSearchTokensByKeyRef.current.clear();
+        manuallyDeselectedKeysRef.current.clear();
+        pinnedKeysRef.current = new Set();
+      }
       if (isInitialSearchPendingRef.current) {
         if (val === effectiveInitialSearchRef.current) {
           isInitialSearchPendingRef.current = false;
@@ -535,6 +570,7 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
             }
           : args;
 
+      const reqId = ++fetchRequestIdRef.current;
       const rawSearch = String(effectiveArgs.aramaData?.value ?? '').trim();
       const hasMultiOrWildcard = rawSearch.includes(',') || rawSearch.includes('*');
 
@@ -629,6 +665,7 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
 
       const pinnedList: T[] = [];
       const newPinnedKeys = new Set<string | number>();
+      const newPinnedTokens = new Map<string | number, string>();
 
       pinnedResponses.forEach((res, idx) => {
         const term = pinnedTerms[idx];
@@ -644,13 +681,21 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
           const key = resolveItemKey(item);
           if (!newPinnedKeys.has(key)) {
             newPinnedKeys.add(key);
+            newPinnedTokens.set(key, term);
             pinnedList.push(item);
           }
         });
       });
 
-      pinnedKeysRef.current = newPinnedKeys;
-      pendingPinnedAutoSelectRef.current = newPinnedKeys.size > 0;
+      if (reqId === fetchRequestIdRef.current) {
+        pinnedKeysRef.current = newPinnedKeys;
+        pendingPinnedAutoSelectRef.current = newPinnedKeys.size > 0;
+        newPinnedTokens.forEach((term, key) => {
+          if (!addedSearchTokensByKeyRef.current.has(key)) {
+            addedSearchTokensByKeyRef.current.set(key, term);
+          }
+        });
+      }
 
       const { items: filterItemsRaw, totalCount: filterTotal } = extractSearchItems<T>(filterRes);
       const filteredOther = filterItemsRaw.filter((item) => {
@@ -697,18 +742,24 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
       setInternalSelectedMap((prev) => {
         const next = new Map<string | number, T>();
         if (effectiveIsMultiSelect) {
-          // Mevcut listede hala bulunan önceki seçimleri koru
+          // Mevcut listede hala bulunan önceki seçimleri koru (kullanıcının açıkça kaldırdığı kayıtları yeniden seçme)
           newData.forEach((item) => {
             const key = resolveItemKey(item);
-            if (prev.has(key) || pinnedKeysRef.current.has(key)) {
+            const isPinnedAndAllowed =
+              pinnedKeysRef.current.has(key) && !manuallyDeselectedKeysRef.current.has(key);
+            if (prev.has(key) || isPinnedAndAllowed) {
               next.set(key, item);
+              if (isPinnedAndAllowed) {
+                userSelectedKeysRef.current.add(key);
+              }
             }
           });
         } else {
           for (const item of newData) {
             const key = resolveItemKey(item);
-            if (pinnedKeysRef.current.has(key)) {
+            if (pinnedKeysRef.current.has(key) && !manuallyDeselectedKeysRef.current.has(key)) {
               next.set(key, item);
+              userSelectedKeysRef.current.add(key);
               break;
             }
           }
@@ -764,7 +815,7 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
 
   // Açılışta veya veri yüklendiğinde ilk satırı (veya hedeflenen satırı) otomatik seç
   useEffect(() => {
-    if (!autoSelectFirstRow) return;
+    if (!autoSelectFirstRow || suppressAutoSelectRef.current) return;
     if (!currentData || currentData.length === 0) return;
 
     // Eğer halihazırda geçerli bir seçim varsa ve currentData içinde mevcutsa bozma
@@ -790,24 +841,136 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
     }
   }, [currentData, autoSelectFirstRow, initialSelectedId, selectedIds, location?.state, resolveItemKey, notifySelectionChange]);
 
-  // Satır Tıklama (Tekil Tıklama & CTRL/CMD ile Çoklu Seçim + Kısmi Arama Tamamlama)
+  // Seçimden çıkarılan kayıtların GlobalSearch'e eklenmiş terimlerini arama metninden temizler
+  const removeDeselectedTokensFromGlobalSearch = useCallback(
+    (
+      deselectedEntries: Array<{ key: string | number; item?: T }>,
+      remainingSelectedMap: Map<string | number, T>,
+      rawGlobalSearch: string,
+      searchType?: string
+    ) => {
+      if (deselectedEntries.length === 0) return;
+
+      const tokensToRemove: string[] = [];
+
+      // Hala seçili kalan kayıtların kullandığı token'ları koru (ör. ortak marka/kelime seçimi)
+      const activeLowerTokens = new Set<string>();
+      remainingSelectedMap.forEach((_remItem, remKey) => {
+        const remToken = addedSearchTokensByKeyRef.current.get(remKey);
+        if (remToken) {
+          activeLowerTokens.add(remToken.trim().toLocaleLowerCase('tr-TR'));
+        }
+      });
+
+      const currentParts = (rawGlobalSearch.includes(',') ? rawGlobalSearch.split(',') : [rawGlobalSearch])
+        .map((p) => p.trim())
+        .filter(Boolean);
+
+      deselectedEntries.forEach(({ key, item: deselectedItem }) => {
+        const recordedToken = addedSearchTokensByKeyRef.current.get(key);
+        addedSearchTokensByKeyRef.current.delete(key);
+        userSelectedKeysRef.current.delete(key);
+        pinnedKeysRef.current.delete(key);
+        manuallyDeselectedKeysRef.current.add(key);
+
+        if (recordedToken) {
+          const lowerRecorded = recordedToken.trim().toLocaleLowerCase('tr-TR');
+          if (lowerRecorded && !activeLowerTokens.has(lowerRecorded)) {
+            tokensToRemove.push(recordedToken);
+          }
+        } else if (deselectedItem && currentParts.length > 0) {
+          // Kayıt GlobalSearch'e manuel yazılmış tam eşleşen bir terimle seçilmişse onu da temizle
+          currentParts.forEach((part) => {
+            if (isExactMatchTerm(deselectedItem, part, searchType)) {
+              const lowerPart = part.toLocaleLowerCase('tr-TR');
+              const usedByRemainingItem = Array.from(remainingSelectedMap.values()).some((remItem) =>
+                isExactMatchTerm(remItem, part, searchType)
+              );
+              if (!activeLowerTokens.has(lowerPart) && !usedByRemainingItem) {
+                tokensToRemove.push(part);
+              }
+            }
+          });
+        }
+      });
+
+      if (
+        syncWithGlobalSearch &&
+        tokensToRemove.length > 0 &&
+        rawGlobalSearch.trim().length > 0 &&
+        typeof window !== 'undefined'
+      ) {
+        const nextTerm = buildGlobalSearchAfterDeselection(rawGlobalSearch, tokensToRemove);
+        if (nextTerm !== rawGlobalSearch.trim()) {
+          fetchRequestIdRef.current += 1;
+          pendingPinnedAutoSelectRef.current = false;
+          window.dispatchEvent(new CustomEvent('set-global-search-term', { detail: nextTerm }));
+        }
+      }
+    },
+    [syncWithGlobalSearch]
+  );
+
+  // Satır Tıklama (Tekil Tıklama & CTRL/CMD ile Çoklu Seçim + Kısmi Arama Tamamlama / Seçim Kaldırmada Geri Alma)
   const handleRowClick = useCallback((item: T, e: React.MouseEvent) => {
     const isCtrlOrCmd = e.ctrlKey || e.metaKey;
-    const currentIndex = currentData.findIndex(d => resolveItemKey(d) === resolveItemKey(item));
+    const clickedKey = resolveItemKey(item);
+    const currentIndex = currentData.findIndex(d => resolveItemKey(d) === clickedKey);
     const globalState = (typeof window !== 'undefined' ? (window as any).__GLOBAL_SEARCH_STATE__ : null) || {};
-    const currentGlobalSearch = String(globalState.value ?? '').trim();
+    const rawGlobalSearch = String(globalState.value ?? '');
+    const currentGlobalSearch = rawGlobalSearch.trim();
+    const searchType = String(globalState.searchType || globalState.type || 'Tumu');
+
+    const isAlreadySelected = internalSelectedMap.has(clickedKey);
+    const isExplicitOrPinned =
+      userSelectedKeysRef.current.has(clickedKey) ||
+      addedSearchTokensByKeyRef.current.has(clickedKey) ||
+      pinnedKeysRef.current.has(clickedKey);
+
+    const isDeselectingWithCtrl = Boolean(
+      isCtrlOrCmd &&
+      isAlreadySelected &&
+      (isExplicitOrPinned || (effectiveIsMultiSelect && internalSelectedMap.size > 1))
+    );
+
+    if (isDeselectingWithCtrl) {
+      const next = new Map(internalSelectedMap);
+      const removedItem = next.get(clickedKey) || item;
+      next.delete(clickedKey);
+      suppressAutoSelectRef.current = next.size === 0;
+
+      removeDeselectedTokensFromGlobalSearch(
+        [{ key: clickedKey, item: removedItem }],
+        next,
+        rawGlobalSearch,
+        searchType
+      );
+
+      setInternalSelectedMap(next);
+      notifySelectionChange(next);
+
+      if (currentIndex !== -1) {
+        lastClickedIndexRef.current = currentIndex;
+      }
+      if (onRowClick) {
+        onRowClick(item, e);
+      }
+      return;
+    }
+
+    suppressAutoSelectRef.current = false;
+    manuallyDeselectedKeysRef.current.delete(clickedKey);
+    userSelectedKeysRef.current.add(clickedKey);
+
     const shouldCompleteGlobalSearch = Boolean(
       isCtrlOrCmd && syncWithGlobalSearch && currentGlobalSearch.length > 0 && typeof window !== 'undefined'
     );
 
     let didUpdateGlobalSearch = false;
     if (shouldCompleteGlobalSearch) {
-      const searchType = String(globalState.searchType || globalState.type || 'Tumu');
-      const rawValue = String(globalState.value ?? '');
-      const lastPartialTerm = rawValue.includes(',')
-        ? (rawValue.split(',').pop() || '').trim()
-        : rawValue.trim();
-      const clickedKey = resolveItemKey(item);
+      const lastPartialTerm = rawGlobalSearch.includes(',')
+        ? (rawGlobalSearch.split(',').pop() || '').trim()
+        : currentGlobalSearch;
       const { token, detectedFieldId } = resolveCompletionMatch(
         item,
         searchType,
@@ -816,6 +979,7 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
         searchableFields
       );
       if (token) {
+        addedSearchTokensByKeyRef.current.set(clickedKey, token);
         const effectiveFieldId = detectedFieldId || searchType;
         const existsInOthers = tokenExistsInOtherItems(
           token,
@@ -824,7 +988,7 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
           resolveItemKey,
           effectiveFieldId
         );
-        const hasCommaPrefix = rawValue.includes(',');
+        const hasCommaPrefix = rawGlobalSearch.includes(',');
         const selectedKeysAfterClick = new Set<string | number>(
           effectiveIsMultiSelect ? Array.from(internalSelectedMap.keys()) : []
         );
@@ -835,12 +999,12 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
           currentData.every((d) => selectedKeysAfterClick.has(resolveItemKey(d)));
 
         const nextTerm = buildCompletedGlobalSearchTerm(
-          rawValue,
+          rawGlobalSearch,
           token,
           existsInOthers || allVisibleItemsSelected
         );
 
-        const isSameTerm = nextTerm.trim() === rawValue.trim();
+        const isSameTerm = nextTerm.trim() === currentGlobalSearch;
         const isSameType = !detectedFieldId || detectedFieldId === searchType;
         if (!isSameTerm || !isSameType) {
           didUpdateGlobalSearch = true;
@@ -854,44 +1018,79 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
     }
 
     if (effectiveIsMultiSelect) {
-      setInternalSelectedMap(prev => {
-        const next = new Map(isCtrlOrCmd ? prev : undefined);
-        const key = resolveItemKey(item);
+      const next = new Map(isCtrlOrCmd ? internalSelectedMap : undefined);
 
-        if (didUpdateGlobalSearch) {
-          next.set(key, item);
-        } else if (isCtrlOrCmd) {
-          // CTRL basılıyken: Tıklandıkça seçim eklenir / kaldırılır
-          if (next.has(key)) {
-            next.delete(key);
-          } else {
-            next.set(key, item);
+      if (didUpdateGlobalSearch || isCtrlOrCmd) {
+        next.set(clickedKey, item);
+      } else if (e.shiftKey && lastClickedIndexRef.current !== -1 && currentIndex !== -1) {
+        // Shift basılıyken: Son tıklanan satır ile mevcut satır arasındaki tüm satırları seç
+        const start = Math.min(lastClickedIndexRef.current, currentIndex);
+        const end = Math.max(lastClickedIndexRef.current, currentIndex);
+        const rangeItems = currentData.slice(start, end + 1);
+        rangeItems.forEach(ri => {
+          const rKey = resolveItemKey(ri);
+          next.set(rKey, ri);
+          manuallyDeselectedKeysRef.current.delete(rKey);
+          userSelectedKeysRef.current.add(rKey);
+        });
+      } else {
+        // CTRL basılı değilse: Yalnızca tıklanan satırı seç (öncekileri temizle)
+        next.clear();
+        next.set(clickedKey, item);
+      }
+
+      if (!isCtrlOrCmd) {
+        const deselectedEntries: Array<{ key: string | number; item?: T }> = [];
+        internalSelectedMap.forEach((prevItem, prevKey) => {
+          if (!next.has(prevKey)) {
+            deselectedEntries.push({ key: prevKey, item: prevItem });
           }
-        } else if (e.shiftKey && lastClickedIndexRef.current !== -1 && currentIndex !== -1) {
-          // Shift basılıyken: Son tıklanan satır ile mevcut satır arasındaki tüm satırları seç
-          const start = Math.min(lastClickedIndexRef.current, currentIndex);
-          const end = Math.max(lastClickedIndexRef.current, currentIndex);
-          const rangeItems = currentData.slice(start, end + 1);
-          rangeItems.forEach(ri => {
-            next.set(resolveItemKey(ri), ri);
-          });
-        } else {
-          // CTRL basılı değilse: Yalnızca tıklanan satırı seç (öncekileri temizle)
-          next.clear();
-          next.set(key, item);
+        });
+        if (deselectedEntries.length > 0) {
+          removeDeselectedTokensFromGlobalSearch(
+            deselectedEntries,
+            next,
+            rawGlobalSearch,
+            searchType
+          );
         }
+      }
 
-        notifySelectionChange(next);
-        return next;
-      });
+      setInternalSelectedMap(next);
+      notifySelectionChange(next);
     } else {
-      // Tekli Seçim Modu: Sadece tıklanan satırı seç
-      setInternalSelectedMap(prev => {
-        const next = new Map<string | number, T>();
-        next.set(resolveItemKey(item), item);
-        notifySelectionChange(next);
-        return next;
+      // Tekli Seçim Modu: Sadece tıklanan satırı seç (varsa önceki seçimin arama eklemesini kaldır)
+      const next = new Map<string | number, T>();
+      next.set(clickedKey, item);
+
+      const deselectedEntries: Array<{ key: string | number; item?: T }> = [];
+      internalSelectedMap.forEach((prevItem, prevKey) => {
+        if (prevKey !== clickedKey) {
+          deselectedEntries.push({ key: prevKey, item: prevItem });
+        }
       });
+      if (deselectedEntries.length > 0 && !didUpdateGlobalSearch) {
+        removeDeselectedTokensFromGlobalSearch(
+          deselectedEntries,
+          next,
+          rawGlobalSearch,
+          searchType
+        );
+      } else if (deselectedEntries.length > 0 && didUpdateGlobalSearch) {
+        // Tekli seçimde yeni kayda Ctrl/Cmd ile tıklandıysa önceki kaydın eklediği eski token'ı da temizle
+        const latestGlobalSearch = String(
+          ((typeof window !== 'undefined' ? (window as any).__GLOBAL_SEARCH_STATE__ : null) || {}).value ?? ''
+        );
+        removeDeselectedTokensFromGlobalSearch(
+          deselectedEntries,
+          next,
+          latestGlobalSearch,
+          searchType
+        );
+      }
+
+      setInternalSelectedMap(next);
+      notifySelectionChange(next);
     }
 
     if (currentIndex !== -1) {
@@ -901,7 +1100,7 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
     if (onRowClick) {
       onRowClick(item, e);
     }
-  }, [effectiveIsMultiSelect, syncWithGlobalSearch, searchableFields, currentData, internalSelectedMap, resolveItemKey, notifySelectionChange, onRowClick]);
+  }, [effectiveIsMultiSelect, syncWithGlobalSearch, searchableFields, currentData, internalSelectedMap, resolveItemKey, notifySelectionChange, onRowClick, removeDeselectedTokensFromGlobalSearch]);
 
   // Çift Tıklama (Hızlı Seçim ve Onaylama)
   const handleRowDoubleClick = useCallback((item: T, e: React.MouseEvent) => {
