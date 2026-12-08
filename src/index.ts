@@ -124,7 +124,7 @@ export { default as MigrationFieldCard, default as MigrationOptionCard, type Mig
 
 // 4. Tables, Grids, Lists, Tabs, Menus & Tree Views
 export { default as DataTable, type DataTableProps, type Column, type Column as DataTableColumn, type FetchDataArgs } from './components/grid/DataTable';
-export { default as SpreadsheetGrid, type SpreadsheetGridProps, type SpreadsheetSettingsColumnPosition } from './components/grid/spreadsheet/SpreadsheetGrid';
+export { default as SpreadsheetGrid, type SpreadsheetGridProps, type SpreadsheetSettingsColumnPosition, type SpreadsheetExpandedRowHelpers } from './components/grid/spreadsheet/SpreadsheetGrid';
 export { default as CardList, type CardListProps } from './components/list/CardList';
 export { default as TabLayout, type TabLayoutProps, type BaseTabItem } from './components/tab/TabLayout';
 export { default as Breadcrumb, type BreadcrumbProps, type BreadcrumbItem } from './components/breadcrumb/Breadcrumb';

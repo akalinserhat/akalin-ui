@@ -2,13 +2,20 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
-import { Columns, GripVertical, ArrowUp, ArrowDown, MoreVertical, X, Plus, Trash2, Settings } from 'lucide-react';
+import { Columns, GripVertical, ArrowUp, ArrowDown, MoreVertical, X, Plus, Trash2, Settings, ChevronDown, ChevronRight } from 'lucide-react';
 import ActionMenu from '../../menu/ActionMenu';
 import SpreadsheetGridRowEdit from './SpreadsheetGridRowEdit';
 import SpreadsheetCardView from './SpreadsheetCardView';
 import { SpreadsheetAddAction } from './SpreadsheetAddNewRow';
 import EkleFloatCircleButton from '../../button/EkleFloatCircleButton';
 import { usePagePreferenceCode, getPagePreferences, saveUserPreference } from '../../../context/UserPreferenceContext';
+
+export interface SpreadsheetExpandedRowHelpers {
+    isExpanded: boolean;
+    toggle: () => void;
+    expand: () => void;
+    collapse: () => void;
+}
 
 export interface SpreadsheetGridProps {
     columns: any[];
@@ -48,7 +55,12 @@ export interface SpreadsheetGridProps {
     newRowFocusColId?: string;
     preferenceKey?: string;
     persistPreferences?: boolean;
-    renderExpandedRow?: (row: any, rowIndex: number) => React.ReactNode;
+    renderExpandedRow?: (row: any, rowIndex: number, helpers: SpreadsheetExpandedRowHelpers) => React.ReactNode;
+    /** Detay (genişletilmiş) satırların sayfa ilk açıldığında kapalı gelmesini sağlar. Varsayılan: true */
+    collapseExpandedRowsByDefault?: boolean;
+    /** Aynı anda yalnızca tek bir satırın detay satırlarının açık kalmasına izin verir. Varsayılan: true */
+    singleExpandedRow?: boolean;
+    showExpandToggle?: boolean;
 }
 
 export type SpreadsheetSettingsColumnPosition = 'fixed' | 'inline' | 'end';
@@ -85,7 +97,10 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     newRowFocusColId,
     preferenceKey,
     persistPreferences = true,
-    renderExpandedRow
+    renderExpandedRow,
+    collapseExpandedRowsByDefault = true,
+    singleExpandedRow = true,
+    showExpandToggle = true
 }) => {
     const isPinned = pinSettingsColumn !== undefined
         ? pinSettingsColumn
@@ -96,6 +111,77 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     const sayfaKodu = usePagePreferenceCode();
     const prefComponentKey = preferenceKey || 'SpreadsheetGrid';
     const userModifiedPrefRef = useRef(false);
+
+    const getRowKey = useCallback((row: any, rowIndex: number): string => {
+        if (row && row._uid) return String(row._uid);
+        if (row && row.id !== undefined && row.id !== null && row.id !== 0 && row.id !== '') return `id:${row.id}`;
+        return `idx:${rowIndex}`;
+    }, []);
+
+    const [expandedRowKeys, setExpandedRowKeys] = useState<Set<string>>(() => {
+        if (!renderExpandedRow || collapseExpandedRowsByDefault || !Array.isArray(data) || data.length === 0) {
+            return new Set();
+        }
+        if (singleExpandedRow) {
+            return new Set([getRowKey(data[0], 0)]);
+        }
+        return new Set(data.map((r, i) => getRowKey(r, i)));
+    });
+
+    const initialExpandSyncedRef = useRef(false);
+    useEffect(() => {
+        if (!renderExpandedRow || collapseExpandedRowsByDefault) return;
+        if (!initialExpandSyncedRef.current && Array.isArray(data) && data.length > 0) {
+            initialExpandSyncedRef.current = true;
+            if (singleExpandedRow) {
+                setExpandedRowKeys(new Set([getRowKey(data[0], 0)]));
+            } else {
+                setExpandedRowKeys(new Set(data.map((r, i) => getRowKey(r, i))));
+            }
+        }
+    }, [data, renderExpandedRow, collapseExpandedRowsByDefault, singleExpandedRow, getRowKey]);
+
+    useEffect(() => {
+        if (singleExpandedRow && expandedRowKeys.size > 1) {
+            const firstKey = Array.from(expandedRowKeys)[0];
+            setExpandedRowKeys(firstKey ? new Set([firstKey]) : new Set());
+        }
+    }, [singleExpandedRow, expandedRowKeys]);
+
+    const expandRowByKey = useCallback((key: string) => {
+        setExpandedRowKeys(prev => {
+            if (prev.has(key) && (!singleExpandedRow || prev.size === 1)) return prev;
+            if (singleExpandedRow) return new Set([key]);
+            const next = new Set(prev);
+            next.add(key);
+            return next;
+        });
+    }, [singleExpandedRow]);
+
+    const collapseRowByKey = useCallback((key: string) => {
+        setExpandedRowKeys(prev => {
+            if (!prev.has(key)) return prev;
+            const next = new Set(prev);
+            next.delete(key);
+            return next;
+        });
+    }, []);
+
+    const toggleRowByKey = useCallback((key: string) => {
+        setExpandedRowKeys(prev => {
+            if (prev.has(key)) {
+                const next = new Set(prev);
+                next.delete(key);
+                return next;
+            }
+            if (singleExpandedRow) {
+                return new Set([key]);
+            }
+            const next = new Set(prev);
+            next.add(key);
+            return next;
+        });
+    }, [singleExpandedRow]);
 
     const getRowElement = (rIndex) => {
         if (!tbodyRef.current) return null;
@@ -1032,15 +1118,24 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                         >
                             {data.map((row, rowIndex) => {
                                 const isCurrentRowEmpty = isRowEmpty(row);
-                                const expandedContent = renderExpandedRow ? renderExpandedRow(row, rowIndex) : null;
-                                const rowKey = row._uid || row.id || rowIndex;
+                                const rowKey = getRowKey(row, rowIndex);
+                                const isRowExpanded = Boolean(renderExpandedRow) && expandedRowKeys.has(rowKey);
+                                const expandHelpers: SpreadsheetExpandedRowHelpers = {
+                                    isExpanded: isRowExpanded,
+                                    toggle: () => toggleRowByKey(rowKey),
+                                    expand: () => expandRowByKey(rowKey),
+                                    collapse: () => collapseRowByKey(rowKey)
+                                };
+                                const expandedContent = (renderExpandedRow && isRowExpanded)
+                                    ? renderExpandedRow(row, rowIndex, expandHelpers)
+                                    : null;
                                 return (
-                                <React.Fragment key={rowKey}>
+                                <React.Fragment key={row._uid || row.id || rowIndex}>
                                 <tr
                                     id={`spreadsheet-row-${row.id || rowIndex}`}
                                     data-row-id={row.id}
                                     data-row-index={rowIndex}
-                                    className={`spreadsheet-row ${isCurrentRowEmpty ? 'is-empty-row' : ''} ${striped ? 'striped-row' : ''} ${(selectedRow === rowIndex || selectedRowIndex === rowIndex) ? 'selected active-row' : ''}`}
+                                    className={`spreadsheet-row ${isCurrentRowEmpty ? 'is-empty-row' : ''} ${isRowExpanded ? 'is-expanded-parent' : ''} ${striped ? 'striped-row' : ''} ${(selectedRow === rowIndex || selectedRowIndex === rowIndex) ? 'selected active-row' : ''}`}
                                     onClick={(e) => {
                                         setSelectedRow(rowIndex);
                                         if (onRowClick) onRowClick(row, rowIndex, e);
@@ -1088,7 +1183,26 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                                                 }}
                                                 onKeyDown={(e) => handleKeyDown(e, rowIndex, colIndex)}
                                             >
-                                                {typeof col.render === 'function' ? col.render(row, rowIndex) : (col.id ? row[col.id] : '')}
+                                                {colIndex === 0 && renderExpandedRow && showExpandToggle ? (
+                                                    <div className="spreadsheet-first-cell-with-expand">
+                                                        <button
+                                                            type="button"
+                                                            className="spreadsheet-expand-toggle-btn"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                toggleRowByKey(rowKey);
+                                                            }}
+                                                            title={isRowExpanded ? t('detaylari_gizle', 'Detayları Gizle') : t('detaylari_goster', 'Detayları Göster')}
+                                                        >
+                                                            {isRowExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                                        </button>
+                                                        <div className="spreadsheet-first-cell-inner">
+                                                            {typeof col.render === 'function' ? col.render(row, rowIndex, expandHelpers) : (col.id ? row[col.id] : '')}
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    typeof col.render === 'function' ? col.render(row, rowIndex, expandHelpers) : (col.id ? row[col.id] : '')
+                                                )}
                                             </td>
                                         );
                                     })}
@@ -1124,7 +1238,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                                                             variant: (action.danger || action.className?.includes('danger')) ? 'danger' : (action.variant || 'secondary'),
                                                             onClick: action.onClick ? (e: any) => {
                                                                 if (e && e.stopPropagation) e.stopPropagation();
-                                                                action.onClick(row, rowIndex);
+                                                                action.onClick(row, rowIndex, expandHelpers);
                                                             } : undefined
                                                         }))}
                                                     />
