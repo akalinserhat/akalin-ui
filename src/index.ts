@@ -156,7 +156,18 @@ export { default as PhoneInput, type PhoneInputProps, formatPhoneNumber, validat
 export { default as EmailInput, type EmailInputProps } from './components/input/EmailInput';
 export { default as EpostaSeciciInput, epostaSeciciInput, type EpostaSeciciInputProps, EMAIL_FORMAT_REGEX, isValidEmailAddress } from './components/input/EpostaSeciciInput';
 export { default as CurrencyInput, type CurrencyInputProps } from './components/input/CurrencyInput';
-export { default as AcikAdresAutocomplete, type AcikAdresAutocompleteProps, type AcikAdresSuggestionItem, type AcikAdresHierarchyPatch, type AdresValue } from './components/input/AcikAdresAutocomplete';
+export {
+  default as AcikAdresAutocomplete,
+  EMPTY_ACIK_ADRES_BOLGE,
+  buildBolgeOzet,
+  type AcikAdresModu,
+  type AcikAdresBolgeSecimItem,
+  type AcikAdresBolgeValue,
+  type AcikAdresAutocompleteProps,
+  type AcikAdresSuggestionItem,
+  type AcikAdresHierarchyPatch,
+  type AdresValue
+} from './components/input/AcikAdresAutocomplete';
 export { default as BarcodeScannerInput, type BarcodeScannerInputProps, canOpenBarcodeScanner } from './components/input/BarcodeScannerInput';
 export { default as IbanInput, type IbanInputProps, validateIBAN, formatIBAN } from './components/input/IbanInput';
 export { default as AnahtarOlusturucuInput, ApiKeyInput, type AnahtarOlusturucuInputProps, type ApiKeyInputProps, generateRandomApiKey } from './components/input/AnahtarOlusturucuInput';
