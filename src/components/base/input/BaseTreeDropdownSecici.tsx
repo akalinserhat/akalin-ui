@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { ChevronDown, ChevronRight, Check } from 'lucide-react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import BaseSeciciInput from './BaseSeciciInput';
+import { useUserPreference } from '../../../context/UserPreferenceContext';
 
 export interface TreeDropdownNode {
     id: string | number;
@@ -27,9 +29,13 @@ export interface BaseTreeDropdownSeciciProps {
     extraAction?: { label: string; icon?: React.ReactNode; onClick: (expandedNodes?: Record<string | number, boolean>) => void; };
     usePortal?: boolean;
     resizable?: boolean;
+    /** Verilirse pulldown boyutu kullanıcı bazlı (KullaniciSayfaAyarlari) olarak kaydedilir ve yüklenir. */
+    sizePreferenceKey?: string;
     inputClassName?: string;
     inputStyle?: React.CSSProperties;
 }
+
+const SIZE_PREFERENCE_PAGE_CODE = 'global:dropdown-boyutlari';
 
 const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
     id,
@@ -45,9 +51,18 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
     extraAction,
     usePortal = false,
     resizable = true,
+    sizePreferenceKey,
     inputClassName,
     inputStyle
 }) => {
+    const { value: savedSize, setValue: saveSize, loaded: sizeLoaded } = useUserPreference<{ width?: number; height?: number } | null>(
+        sizePreferenceKey || 'BaseTreeDropdownSecici',
+        'dropdownSize',
+        null,
+        { sayfaKodu: SIZE_PREFERENCE_PAGE_CODE, enabled: Boolean(sizePreferenceKey && resizable), debounceMs: 300 }
+    );
+    const userResizedRef = useRef(false);
+    const { t } = useTranslation();
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [focusedIndex, setFocusedIndex] = useState(-1);
     const [searchQuery, setSearchQuery] = useState('');
@@ -63,6 +78,14 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
     const searchStringRef = useRef<string>('');
     const customSizeRef = useRef<{ width?: number; height?: number } | null>(null);
     customSizeRef.current = customSize;
+
+    // Kayıtlı kullanıcı boyutunu uygula
+    useEffect(() => {
+        if (!sizePreferenceKey || !sizeLoaded || userResizedRef.current) return;
+        if (savedSize && (savedSize.width || savedSize.height)) {
+            setCustomSize({ width: savedSize.width, height: savedSize.height });
+        }
+    }, [sizePreferenceKey, sizeLoaded, savedSize]);
 
     // Dışarı tıklayınca kapat
     useEffect(() => {
@@ -189,6 +212,10 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
         };
 
         const handleMouseUp = () => {
+            userResizedRef.current = true;
+            if (sizePreferenceKey && customSizeRef.current) {
+                saveSize({ ...customSizeRef.current });
+            }
             setResizeMode(null);
             document.body.style.cursor = '';
             document.body.style.userSelect = '';
@@ -714,10 +741,10 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
                                 <div
                                     className={`custom-tree-resize-handle ${resizeMode === 'both' ? 'is-active' : ''}`}
                                     onMouseDown={(e) => startResize(e, 'both')}
-                                    aria-hidden="true"
+                                    title={t('dropdown_boyutlandir_ipucu', 'Boyutu değiştirmek için tutup sürükleyin')}
                                 >
-                                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                                        <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                                    <svg width="12" height="10" viewBox="0 0 12 10" fill="none">
+                                        <path d="M2 2H11M4 5H11M6 8H11" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
                                     </svg>
                                 </div>
                             </>
@@ -750,10 +777,10 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
                                 <div
                                     className={`custom-tree-resize-handle ${resizeMode === 'both' ? 'is-active' : ''}`}
                                     onMouseDown={(e) => startResize(e, 'both')}
-                                    aria-hidden="true"
+                                    title={t('dropdown_boyutlandir_ipucu', 'Boyutu değiştirmek için tutup sürükleyin')}
                                 >
-                                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                                        <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                                    <svg width="12" height="10" viewBox="0 0 12 10" fill="none">
+                                        <path d="M2 2H11M4 5H11M6 8H11" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
                                     </svg>
                                 </div>
                             </>

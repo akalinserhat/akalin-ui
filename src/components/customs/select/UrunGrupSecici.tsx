@@ -172,6 +172,7 @@ const UrunGrupSecici: React.FC<UrunGrupSeciciProps> = ({
                 clearable={clearable}
                 usePortal={resolvedUsePortal}
                 resizable={resizable}
+                sizePreferenceKey={resizable ? `UrunGrupSecici_tur${tur}` : undefined}
                 inputClassName={variant === 'grid' ? '' : 'form-input'}
                 inputStyle={variant === 'grid' ? {
                     border: 'none',
