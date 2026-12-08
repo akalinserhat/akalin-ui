@@ -14,7 +14,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import axios from 'axios';
-import { MapPin, Loader2, Navigation, X, Pencil, RefreshCw, Check, ChevronRight } from 'lucide-react';
+import { MapPin, Loader2, Navigation, X, Pencil, RefreshCw, Check, CheckCheck, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import FieldError from '../common/FieldError';
 
@@ -80,6 +80,10 @@ export interface AcikAdresBolgeValue {
   ilceler: AcikAdresBolgeSecimItem[];
   mahalleler: AcikAdresBolgeSecimItem[];
   caddeSokaklar: AcikAdresBolgeSecimItem[];
+  tumIller?: boolean;
+  tumIlceler?: boolean;
+  tumMahalleler?: boolean;
+  tumCaddeSokaklar?: boolean;
   ozet?: string;
 }
 
@@ -88,25 +92,52 @@ export const EMPTY_ACIK_ADRES_BOLGE: AcikAdresBolgeValue = {
   ilceler: [],
   mahalleler: [],
   caddeSokaklar: [],
+  tumIller: false,
+  tumIlceler: false,
+  tumMahalleler: false,
+  tumCaddeSokaklar: false,
   ozet: ''
 };
 
 export const buildBolgeOzet = (b?: AcikAdresBolgeValue | null): string => {
-  if (!b || !b.iller || b.iller.length === 0) return '';
-  if (b.iller.length > 1 || b.ilceler.length === 0) {
+  if (!b) return '';
+  if (b.tumIller) return 'Tüm İller';
+  if (!b.iller || b.iller.length === 0) return '';
+  if (b.iller.length > 1) {
     return b.iller.map((i) => i.ad).join(', ');
   }
   const parts: string[] = [b.iller[0].ad];
-  if (b.ilceler.length > 1 || b.mahalleler.length === 0) {
+  if (b.tumIlceler) {
+    parts.push('Tüm İlçeler');
+    return parts.join(' > ');
+  }
+  if (b.ilceler.length === 0) {
+    return parts.join(' > ');
+  }
+  if (b.ilceler.length > 1) {
     parts.push(b.ilceler.map((i) => i.ad).join(', '));
     return parts.join(' > ');
   }
   parts.push(b.ilceler[0].ad);
-  if (b.mahalleler.length > 1 || b.caddeSokaklar.length === 0) {
+  if (b.tumMahalleler) {
+    parts.push('Tüm Mahalleler');
+    return parts.join(' > ');
+  }
+  if (b.mahalleler.length === 0) {
+    return parts.join(' > ');
+  }
+  if (b.mahalleler.length > 1) {
     parts.push(b.mahalleler.map((m) => m.ad).join(', '));
     return parts.join(' > ');
   }
   parts.push(b.mahalleler[0].ad);
+  if (b.tumCaddeSokaklar) {
+    parts.push('Tüm Cadde / Sokaklar');
+    return parts.join(' > ');
+  }
+  if (b.caddeSokaklar.length === 0) {
+    return parts.join(' > ');
+  }
   parts.push(b.caddeSokaklar.map((c) => c.ad).join(', '));
   return parts.join(' > ');
 };
@@ -192,12 +223,15 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const [internalMode, setInternalMode] = useState<'edit' | 'view'>(() => {
     if (readOnly) return 'view';
     if (adresModu === 'bolge') {
-      return Boolean(bolgeValue && bolgeValue.iller && bolgeValue.iller.length > 0) ? 'view' : 'edit';
+      return Boolean(bolgeValue && (bolgeValue.tumIller || (bolgeValue.iller && bolgeValue.iller.length > 0)))
+        ? 'view'
+        : 'edit';
     }
     return Boolean(adresIcKapiId) ? 'view' : 'edit';
   });
   const [editingChipLevel, setEditingChipLevel] = useState<AcikAdresSuggestionItem['seviye'] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [currentBolgeFullItems, setCurrentBolgeFullItems] = useState<AcikAdresSuggestionItem[]>([]);
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputBoxRef = useRef<HTMLDivElement>(null);
@@ -205,11 +239,14 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const listRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fetchSeqRef = useRef(0);
+  const fullBolgeListCacheRef = useRef<Map<string, AcikAdresSuggestionItem[]>>(new Map());
   const autoSelectedKeysRef = useRef<Set<string>>(new Set());
   const autoSyncedKeysRef = useRef<Set<string>>(new Set());
   const suppressWindowFocusRef = useRef(false);
   const pointerDownInsideRef = useRef(false);
   const latestCanAutoCompleteRef = useRef(false);
+  const latestActiveBolgeRef = useRef<AcikAdresBolgeValue>(activeBolge);
+  latestActiveBolgeRef.current = activeBolge;
   const justSelectedDisKapiRef = useRef(false);
   const prevIlceIdRef = useRef<number | null>(null);
   const lastHydratedKeyRef = useRef<string>('');
@@ -257,9 +294,14 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     ) {
       return editingChipLevel;
     }
+    if (activeBolge.tumIller) return 'Il';
     if (activeBolge.iller.length === 0 || activeBolge.iller.length > 1) return 'Il';
+    if (activeBolge.tumIlceler) return 'Ilce';
     if (activeBolge.ilceler.length === 0 || activeBolge.ilceler.length > 1) return 'Ilce';
-    if (activeBolge.caddeSokaklar.length > 0 && activeBolge.mahalleler.length === 1) return 'CaddeSokak';
+    if (activeBolge.tumMahalleler) return 'Mahalle';
+    if ((activeBolge.tumCaddeSokaklar || activeBolge.caddeSokaklar.length > 0) && activeBolge.mahalleler.length === 1) {
+      return 'CaddeSokak';
+    }
     return 'Mahalle';
   }, [editingChipLevel, activeBolge]);
 
@@ -448,6 +490,23 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     setBolgeSearchText('');
 
     if (item.seviye === 'Il') {
+      if (intent === 'drill') {
+        setEditingChipLevel('Ilce');
+        commitBolge({
+          iller: [{ id: item.id, ad: item.ad }],
+          ilceler: [],
+          mahalleler: [],
+          caddeSokaklar: [],
+          tumIller: false,
+          tumIlceler: false,
+          tumMahalleler: false,
+          tumCaddeSokaklar: false
+        });
+        setIsOpen(true);
+        textareaRef.current?.focus();
+        return;
+      }
+
       const exists = activeBolge.iller.some((x) => x.id === item.id);
       const shouldToggle = intent === 'toggle' || (intent === 'auto' && (editingChipLevel === 'Il' || activeBolge.iller.length >= 1));
 
@@ -460,7 +519,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           iller: nextIller,
           ilceler: [],
           mahalleler: [],
-          caddeSokaklar: []
+          caddeSokaklar: [],
+          tumIller: false,
+          tumIlceler: false,
+          tumMahalleler: false,
+          tumCaddeSokaklar: false
         });
       } else {
         setEditingChipLevel(null);
@@ -468,7 +531,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           iller: [{ id: item.id, ad: item.ad }],
           ilceler: [],
           mahalleler: [],
-          caddeSokaklar: []
+          caddeSokaklar: [],
+          tumIller: false,
+          tumIlceler: false,
+          tumMahalleler: false,
+          tumCaddeSokaklar: false
         });
       }
       setIsOpen(true);
@@ -477,6 +544,23 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     }
 
     if (item.seviye === 'Ilce') {
+      if (intent === 'drill') {
+        setEditingChipLevel('Mahalle');
+        commitBolge({
+          iller: activeBolge.iller.slice(0, 1),
+          ilceler: [{ id: item.id, ad: item.ad }],
+          mahalleler: [],
+          caddeSokaklar: [],
+          tumIller: false,
+          tumIlceler: false,
+          tumMahalleler: false,
+          tumCaddeSokaklar: false
+        });
+        setIsOpen(true);
+        textareaRef.current?.focus();
+        return;
+      }
+
       const exists = activeBolge.ilceler.some((x) => x.id === item.id);
       const shouldToggle = intent === 'toggle' || (intent === 'auto' && (editingChipLevel === 'Ilce' || activeBolge.ilceler.length >= 1));
 
@@ -489,7 +573,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           iller: activeBolge.iller.slice(0, 1),
           ilceler: nextIlceler,
           mahalleler: [],
-          caddeSokaklar: []
+          caddeSokaklar: [],
+          tumIller: false,
+          tumIlceler: false,
+          tumMahalleler: false,
+          tumCaddeSokaklar: false
         });
       } else {
         setEditingChipLevel(null);
@@ -497,7 +585,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           iller: activeBolge.iller.slice(0, 1),
           ilceler: [{ id: item.id, ad: item.ad }],
           mahalleler: [],
-          caddeSokaklar: []
+          caddeSokaklar: [],
+          tumIller: false,
+          tumIlceler: false,
+          tumMahalleler: false,
+          tumCaddeSokaklar: false
         });
       }
       setIsOpen(true);
@@ -513,7 +605,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           iller: activeBolge.iller.slice(0, 1),
           ilceler: activeBolge.ilceler.slice(0, 1),
           mahalleler: [{ id: item.id, ad: formattedAd, koyId: item.koyId ?? null }],
-          caddeSokaklar: []
+          caddeSokaklar: [],
+          tumIller: false,
+          tumIlceler: false,
+          tumMahalleler: false,
+          tumCaddeSokaklar: false
         });
         setIsOpen(true);
         textareaRef.current?.focus();
@@ -529,7 +625,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         iller: activeBolge.iller.slice(0, 1),
         ilceler: activeBolge.ilceler.slice(0, 1),
         mahalleler: nextMahalleler,
-        caddeSokaklar: []
+        caddeSokaklar: [],
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: false,
+        tumCaddeSokaklar: false
       });
       setIsOpen(true);
       textareaRef.current?.focus();
@@ -556,12 +656,128 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         mahalleler: targetMahalleId
           ? [{ id: targetMahalleId, ad: targetMahalleAd, koyId: item.koyId ?? activeBolge.mahalleler[0]?.koyId ?? null }]
           : activeBolge.mahalleler.slice(0, 1),
-        caddeSokaklar: nextCaddeler
+        caddeSokaklar: nextCaddeler,
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: false,
+        tumCaddeSokaklar: false
       });
       setIsOpen(true);
       textareaRef.current?.focus();
     }
   }, [activeBolge, editingChipLevel, commitBolge, formatMahalleName, resolvedMahalleId]);
+
+  const applyTumBolgeSelection = useCallback((level: 'Il' | 'Ilce' | 'Mahalle' | 'CaddeSokak') => {
+    setBolgeSearchText('');
+    setEditingChipLevel(level);
+
+    if (level === 'Il') {
+      commitBolge({
+        ...EMPTY_ACIK_ADRES_BOLGE,
+        tumIller: !activeBolge.tumIller
+      });
+    } else if (level === 'Ilce') {
+      commitBolge({
+        iller: activeBolge.iller.slice(0, 1),
+        ilceler: [],
+        mahalleler: [],
+        caddeSokaklar: [],
+        tumIller: false,
+        tumIlceler: !activeBolge.tumIlceler,
+        tumMahalleler: false,
+        tumCaddeSokaklar: false
+      });
+    } else if (level === 'Mahalle') {
+      commitBolge({
+        iller: activeBolge.iller.slice(0, 1),
+        ilceler: activeBolge.ilceler.slice(0, 1),
+        mahalleler: [],
+        caddeSokaklar: [],
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: !activeBolge.tumMahalleler,
+        tumCaddeSokaklar: false
+      });
+    } else {
+      commitBolge({
+        iller: activeBolge.iller.slice(0, 1),
+        ilceler: activeBolge.ilceler.slice(0, 1),
+        mahalleler: activeBolge.mahalleler.slice(0, 1),
+        caddeSokaklar: [],
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: false,
+        tumCaddeSokaklar: !activeBolge.tumCaddeSokaklar
+      });
+    }
+
+    setIsOpen(true);
+    textareaRef.current?.focus();
+  }, [activeBolge, commitBolge]);
+
+  const handleToggleSelectAllBolge = useCallback(() => {
+    if (currentBolgeFullItems.length === 0) return;
+    const target = getBolgeTargetLevel();
+    setBolgeSearchText('');
+    setEditingChipLevel(target);
+
+    if (target === 'Il') {
+      const selectedIds = new Set(activeBolge.iller.map((x) => x.id));
+      const allSelected = currentBolgeFullItems.every((x) => selectedIds.has(x.id));
+      commitBolge({
+        ...EMPTY_ACIK_ADRES_BOLGE,
+        iller: allSelected ? [] : currentBolgeFullItems.map((x) => ({ id: x.id, ad: x.ad }))
+      });
+    } else if (target === 'Ilce') {
+      const selectedIds = new Set(activeBolge.ilceler.map((x) => x.id));
+      const allSelected = currentBolgeFullItems.every((x) => selectedIds.has(x.id));
+      commitBolge({
+        iller: activeBolge.iller.slice(0, 1),
+        ilceler: allSelected ? [] : currentBolgeFullItems.map((x) => ({ id: x.id, ad: x.ad })),
+        mahalleler: [],
+        caddeSokaklar: [],
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: false,
+        tumCaddeSokaklar: false
+      });
+    } else if (target === 'Mahalle') {
+      const selectedIds = new Set(activeBolge.mahalleler.map((x) => x.id));
+      const allSelected = currentBolgeFullItems.every((x) => selectedIds.has(x.id));
+      commitBolge({
+        iller: activeBolge.iller.slice(0, 1),
+        ilceler: activeBolge.ilceler.slice(0, 1),
+        mahalleler: allSelected
+          ? []
+          : currentBolgeFullItems.map((x) => ({
+              id: x.id,
+              ad: formatMahalleName(x.ad),
+              koyId: x.koyId ?? null
+            })),
+        caddeSokaklar: [],
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: false,
+        tumCaddeSokaklar: false
+      });
+    } else {
+      const selectedIds = new Set(activeBolge.caddeSokaklar.map((x) => x.id));
+      const allSelected = currentBolgeFullItems.every((x) => selectedIds.has(x.id));
+      commitBolge({
+        iller: activeBolge.iller.slice(0, 1),
+        ilceler: activeBolge.ilceler.slice(0, 1),
+        mahalleler: activeBolge.mahalleler.slice(0, 1),
+        caddeSokaklar: allSelected ? [] : currentBolgeFullItems.map((x) => ({ id: x.id, ad: x.ad })),
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: false,
+        tumCaddeSokaklar: false
+      });
+    }
+
+    setIsOpen(true);
+    textareaRef.current?.focus();
+  }, [activeBolge, commitBolge, currentBolgeFullItems, formatMahalleName, getBolgeTargetLevel]);
 
   const applySelection = useCallback((
     item: AcikAdresSuggestionItem,
@@ -766,16 +982,18 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         const sorted = [...list].sort((a: any, b: any) =>
           String(a.gorunurAd || a.ad || '').localeCompare(String(b.gorunurAd || b.ad || ''), 'tr-TR')
         );
-        const filtered = normalizedQuery
-          ? sorted.filter((item: any) =>
-              String(item.gorunurAd || item.ad || '').toLocaleLowerCase('tr-TR').includes(normalizedQuery.toLocaleLowerCase('tr-TR'))
-            )
-          : sorted;
-        const mapped: AcikAdresSuggestionItem[] = filtered.map((item: any) => ({
+        const mappedAll: AcikAdresSuggestionItem[] = sorted.map((item: any) => ({
           seviye: 'Il',
           id: Number(item.id),
           ad: item.gorunurAd || item.ad
         }));
+        fullBolgeListCacheRef.current.set('Il:root', mappedAll);
+        setCurrentBolgeFullItems(mappedAll);
+        const mapped = normalizedQuery
+          ? mappedAll.filter((item) =>
+              item.ad.toLocaleLowerCase('tr-TR').includes(normalizedQuery.toLocaleLowerCase('tr-TR'))
+            )
+          : mappedAll;
         setSuggestions(mapped);
         setActiveIndex(mapped.length > 0 ? 0 : -1);
         return;
@@ -787,6 +1005,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         (!isBolgeMode && (editingChipLevel === 'Ilce' || (!editingChipLevel && !resolvedIlceId)))
       ) {
         if (!resolvedIlId) {
+          setCurrentBolgeFullItems([]);
           setSuggestions([]);
           return;
         }
@@ -806,16 +1025,18 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         const sorted = [...list].sort((a: any, b: any) =>
           String(a.gorunurAd || a.ad || '').localeCompare(String(b.gorunurAd || b.ad || ''), 'tr-TR')
         );
-        const filtered = normalizedQuery
-          ? sorted.filter((item: any) =>
-              String(item.gorunurAd || item.ad || '').toLocaleLowerCase('tr-TR').includes(normalizedQuery.toLocaleLowerCase('tr-TR'))
-            )
-          : sorted;
-        const mapped: AcikAdresSuggestionItem[] = filtered.map((item: any) => ({
+        const mappedAll: AcikAdresSuggestionItem[] = sorted.map((item: any) => ({
           seviye: 'Ilce',
           id: Number(item.id),
           ad: item.gorunurAd || item.ad
         }));
+        fullBolgeListCacheRef.current.set(`Ilce:${resolvedIlId}`, mappedAll);
+        setCurrentBolgeFullItems(mappedAll);
+        const mapped = normalizedQuery
+          ? mappedAll.filter((item) =>
+              item.ad.toLocaleLowerCase('tr-TR').includes(normalizedQuery.toLocaleLowerCase('tr-TR'))
+            )
+          : mappedAll;
         if (!isBolgeMode && !editingChipLevel && !normalizedQuery && list.length === 1 && mapped.length === 1) {
           const autoKey = `ilce:${resolvedIlId}`;
           if (!autoSelectedKeysRef.current.has(autoKey)) {
@@ -949,6 +1170,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         (!isBolgeMode && (editingChipLevel === 'CaddeSokak' || (!editingChipLevel && resolvedMahalleId && !resolvedCaddeId)))
       ) {
         if (!resolvedMahalleId) {
+          setCurrentBolgeFullItems([]);
           setSuggestions([]);
           return;
         }
@@ -965,12 +1187,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
             list = Array.isArray(res.data) ? res.data : [];
           }
         }
-        const filtered = normalizedQuery
-          ? list.filter((item: any) =>
-              (item.gorunurAd || item.ad || '').toLocaleLowerCase('tr-TR').includes(normalizedQuery.toLocaleLowerCase('tr-TR'))
-            )
-          : list;
-        const mapped: AcikAdresSuggestionItem[] = filtered.map((item: any) => ({
+        const mappedAll: AcikAdresSuggestionItem[] = list.map((item: any) => ({
           seviye: 'CaddeSokak',
           id: Number(item.id),
           ad: item.gorunurAd || item.ad,
@@ -980,6 +1197,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           caddeSokakId: Number(item.id),
           caddeSokakAdi: item.gorunurAd || item.ad
         }));
+        fullBolgeListCacheRef.current.set(`CaddeSokak:${resolvedMahalleId}`, mappedAll);
+        setCurrentBolgeFullItems(mappedAll);
+        const mapped = normalizedQuery
+          ? mappedAll.filter((item) =>
+              item.ad.toLocaleLowerCase('tr-TR').includes(normalizedQuery.toLocaleLowerCase('tr-TR'))
+            )
+          : mappedAll;
         if (!isBolgeMode && !editingChipLevel && !normalizedQuery && list.length === 1 && mapped.length === 1) {
           const autoKey = `cadde:${resolvedMahalleId}`;
           if (!autoSelectedKeysRef.current.has(autoKey)) {
@@ -993,37 +1217,52 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         return;
       }
 
-      // 3b. Mahalleler ('bolge' modda arama metni yoksa veya Mahalle chip düzenleniyorsa yalnızca Mahalleler)
+      // 3b. Mahalleler ('bolge' modda tüm mahalle listesini önbellekte tutar)
       if (
-        (isBolgeMode && bolgeTarget === 'Mahalle' && (!normalizedQuery || editingChipLevel === 'Mahalle' || activeBolge.mahalleler.length > 0)) ||
+        (isBolgeMode && bolgeTarget === 'Mahalle') ||
         (!isBolgeMode && editingChipLevel === 'Mahalle' && resolvedIlceId)
       ) {
         if (!resolvedIlceId) {
+          setCurrentBolgeFullItems([]);
           setSuggestions([]);
           return;
         }
-        const res = await axios.get('/api/AdresYonetimi/HizliAra', {
-          params: {
-            ilceId: resolvedIlceId,
-            q: normalizedQuery,
-            limit: 500
-          }
-        });
-        if (seq !== fetchSeqRef.current) return;
-        const list = (Array.isArray(res.data) ? res.data : []).filter((i: any) => i.seviye !== 'CaddeSokak');
-        const mapped: AcikAdresSuggestionItem[] = list.map((item: any) => ({
-          seviye: 'Mahalle',
-          id: Number(item.id),
-          ad: formatMahalleName(item.ad),
-          subtitle: `${item.koyAdi || ''}`,
-          koyId: item.koyId ? Number(item.koyId) : undefined,
-          koyAdi: item.koyAdi,
-          mahalleId: item.mahalleId ? Number(item.mahalleId) : Number(item.id),
-          mahalleAdi: item.mahalleAdi || item.ad
-        }));
-        setSuggestions(mapped);
-        setActiveIndex(mapped.length > 0 ? 0 : -1);
-        return;
+        const mahCacheKey = `Mahalle:${resolvedIlceId}`;
+        let allMahalleler = fullBolgeListCacheRef.current.get(mahCacheKey);
+        if (!allMahalleler) {
+          const fullRes = await axios.get('/api/AdresYonetimi/HizliAra', {
+            params: {
+              ilceId: resolvedIlceId,
+              q: '',
+              limit: 500
+            }
+          });
+          if (seq !== fetchSeqRef.current) return;
+          const rawList = (Array.isArray(fullRes.data) ? fullRes.data : []).filter((i: any) => i.seviye !== 'CaddeSokak');
+          allMahalleler = rawList.map((item: any) => ({
+            seviye: 'Mahalle' as const,
+            id: Number(item.id),
+            ad: formatMahalleName(item.ad),
+            subtitle: `${item.koyAdi || ''}`,
+            koyId: item.koyId ? Number(item.koyId) : undefined,
+            koyAdi: item.koyAdi,
+            mahalleId: item.mahalleId ? Number(item.mahalleId) : Number(item.id),
+            mahalleAdi: item.mahalleAdi || item.ad
+          }));
+          fullBolgeListCacheRef.current.set(mahCacheKey, allMahalleler);
+        }
+        setCurrentBolgeFullItems(allMahalleler);
+
+        if (!isBolgeMode || !normalizedQuery || editingChipLevel === 'Mahalle' || activeBolge.mahalleler.length > 0) {
+          const mapped = normalizedQuery
+            ? allMahalleler.filter((item) =>
+                item.ad.toLocaleLowerCase('tr-TR').includes(normalizedQuery.toLocaleLowerCase('tr-TR'))
+              )
+            : allMahalleler;
+          setSuggestions(mapped);
+          setActiveIndex(mapped.length > 0 ? 0 : -1);
+          return;
+        }
       }
 
       // 4. İlçe genelinde Hibrit Hızlı Arama (Mahalle + Cadde/Sokak)
@@ -1099,16 +1338,26 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     try {
       const targetLevel = isBolgeMode ? getBolgeTargetLevel() : editingChipLevel;
       if (targetLevel === 'Il' || (!targetLevel && !resolvedIlId)) {
+        fullBolgeListCacheRef.current.delete('Il:root');
         await axios.post('/api/AdresYonetimi/SyncIller').catch(() => {});
       } else if (targetLevel === 'Ilce' || (!targetLevel && !resolvedIlceId)) {
-        if (resolvedIlId) await axios.post(`/api/AdresYonetimi/SyncIlceler/${resolvedIlId}`).catch(() => {});
+        if (resolvedIlId) {
+          fullBolgeListCacheRef.current.delete(`Ilce:${resolvedIlId}`);
+          await axios.post(`/api/AdresYonetimi/SyncIlceler/${resolvedIlId}`).catch(() => {});
+        }
       } else if (!isBolgeMode && (targetLevel === 'IcKapi' || (!targetLevel && resolvedDisKapiId && !resolvedIcKapiId))) {
         if (resolvedDisKapiId) await axios.post(`/api/AdresYonetimi/SyncIcKapilar/${resolvedDisKapiId}`).catch(() => {});
       } else if (!isBolgeMode && (targetLevel === 'DisKapi' || (!targetLevel && resolvedCaddeId && !resolvedDisKapiId))) {
         if (resolvedCaddeId) await axios.post(`/api/AdresYonetimi/SyncDisKapilar/${resolvedCaddeId}`).catch(() => {});
       } else if (targetLevel === 'CaddeSokak' || (!targetLevel && resolvedMahalleId && !resolvedCaddeId)) {
-        if (resolvedMahalleId) await axios.post(`/api/AdresYonetimi/SyncCaddeSokaklar/${resolvedMahalleId}`).catch(() => {});
+        if (resolvedMahalleId) {
+          fullBolgeListCacheRef.current.delete(`CaddeSokak:${resolvedMahalleId}`);
+          await axios.post(`/api/AdresYonetimi/SyncCaddeSokaklar/${resolvedMahalleId}`).catch(() => {});
+        }
       } else if (targetLevel === 'Mahalle' || (!targetLevel && resolvedIlceId)) {
+        if (resolvedIlceId) {
+          fullBolgeListCacheRef.current.delete(`Mahalle:${resolvedIlceId}`);
+        }
         if (effectiveKoyId) {
           await axios.post(`/api/AdresYonetimi/SyncMahalleler/${Number(effectiveKoyId)}`).catch(() => {});
         } else if (resolvedIlceId) {
@@ -1171,13 +1420,96 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     setIsOpen(false);
     setEditingChipLevel(null);
     setBolgeSearchText('');
-    if (latestCanAutoCompleteRef.current) {
+
+    let canAutoComplete = latestCanAutoCompleteRef.current;
+
+    if (isBolgeMode) {
+      const b = latestActiveBolgeRef.current;
+      const matchesAllFromCache = (selected: { id: number }[], cacheKey: string): boolean => {
+        const full = fullBolgeListCacheRef.current.get(cacheKey);
+        if (!full || full.length === 0 || selected.length < full.length) return false;
+        const selectedIds = new Set(selected.map((x) => x.id));
+        return full.every((item) => selectedIds.has(item.id));
+      };
+
+      let normalized: AcikAdresBolgeValue | null = null;
+      if (
+        b.caddeSokaklar.length > 0 &&
+        b.mahalleler.length === 1 &&
+        b.ilceler.length === 1 &&
+        b.iller.length === 1 &&
+        matchesAllFromCache(b.caddeSokaklar, `CaddeSokak:${b.mahalleler[0].id}`)
+      ) {
+        normalized = {
+          iller: b.iller.slice(0, 1),
+          ilceler: b.ilceler.slice(0, 1),
+          mahalleler: b.mahalleler.slice(0, 1),
+          caddeSokaklar: [],
+          tumIller: false,
+          tumIlceler: false,
+          tumMahalleler: false,
+          tumCaddeSokaklar: true
+        };
+      } else if (
+        b.caddeSokaklar.length === 0 &&
+        b.mahalleler.length > 0 &&
+        b.ilceler.length === 1 &&
+        b.iller.length === 1 &&
+        matchesAllFromCache(b.mahalleler, `Mahalle:${b.ilceler[0].id}`)
+      ) {
+        normalized = {
+          iller: b.iller.slice(0, 1),
+          ilceler: b.ilceler.slice(0, 1),
+          mahalleler: [],
+          caddeSokaklar: [],
+          tumIller: false,
+          tumIlceler: false,
+          tumMahalleler: true,
+          tumCaddeSokaklar: false
+        };
+      } else if (
+        b.caddeSokaklar.length === 0 &&
+        b.mahalleler.length === 0 &&
+        b.ilceler.length > 0 &&
+        b.iller.length === 1 &&
+        matchesAllFromCache(b.ilceler, `Ilce:${b.iller[0].id}`)
+      ) {
+        normalized = {
+          iller: b.iller.slice(0, 1),
+          ilceler: [],
+          mahalleler: [],
+          caddeSokaklar: [],
+          tumIller: false,
+          tumIlceler: true,
+          tumMahalleler: false,
+          tumCaddeSokaklar: false
+        };
+      } else if (
+        b.caddeSokaklar.length === 0 &&
+        b.mahalleler.length === 0 &&
+        b.ilceler.length === 0 &&
+        b.iller.length > 0 &&
+        matchesAllFromCache(b.iller, 'Il:root')
+      ) {
+        normalized = {
+          ...EMPTY_ACIK_ADRES_BOLGE,
+          tumIller: true
+        };
+      }
+
+      if (normalized) {
+        commitBolge(normalized);
+        canAutoComplete = Boolean(!displayMode && !disabled && !readOnly);
+      }
+    }
+
+    if (canAutoComplete) {
       if (!displayMode) {
         setInternalMode('view');
       }
       onComplete?.();
     }
-  }, [displayMode, onComplete]);
+  }, [isBolgeMode, commitBolge, displayMode, disabled, readOnly, onComplete]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -1255,8 +1587,56 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     activeBolge.iller.length,
     activeBolge.ilceler.length,
     activeBolge.mahalleler.length,
-    activeBolge.caddeSokaklar.length
+    activeBolge.caddeSokaklar.length,
+    activeBolge.tumIller,
+    activeBolge.tumIlceler,
+    activeBolge.tumMahalleler,
+    activeBolge.tumCaddeSokaklar,
+    currentBolgeFullItems.length
   ]);
+
+  const handleRemoveTumChip = (level: 'Il' | 'Ilce' | 'Mahalle' | 'CaddeSokak') => {
+    setBolgeSearchText('');
+    setEditingChipLevel(level);
+    if (level === 'Il') {
+      commitBolge({ ...EMPTY_ACIK_ADRES_BOLGE });
+    } else if (level === 'Ilce') {
+      commitBolge({
+        iller: activeBolge.iller.slice(0, 1),
+        ilceler: [],
+        mahalleler: [],
+        caddeSokaklar: [],
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: false,
+        tumCaddeSokaklar: false
+      });
+    } else if (level === 'Mahalle') {
+      commitBolge({
+        iller: activeBolge.iller.slice(0, 1),
+        ilceler: activeBolge.ilceler.slice(0, 1),
+        mahalleler: [],
+        caddeSokaklar: [],
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: false,
+        tumCaddeSokaklar: false
+      });
+    } else {
+      commitBolge({
+        iller: activeBolge.iller.slice(0, 1),
+        ilceler: activeBolge.ilceler.slice(0, 1),
+        mahalleler: activeBolge.mahalleler.slice(0, 1),
+        caddeSokaklar: [],
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: false,
+        tumCaddeSokaklar: false
+      });
+    }
+    setIsOpen(true);
+    textareaRef.current?.focus();
+  };
 
   const handleRemoveBolgeChip = (level: 'Il' | 'Ilce' | 'Mahalle' | 'CaddeSokak', itemId: number) => {
     setBolgeSearchText('');
@@ -1267,7 +1647,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         iller: nextIller,
         ilceler: [],
         mahalleler: [],
-        caddeSokaklar: []
+        caddeSokaklar: [],
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: false,
+        tumCaddeSokaklar: false
       });
     } else if (level === 'Ilce') {
       const nextIlceler = activeBolge.ilceler.filter((x) => x.id !== itemId);
@@ -1276,7 +1660,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         iller: activeBolge.iller.slice(0, 1),
         ilceler: nextIlceler,
         mahalleler: [],
-        caddeSokaklar: []
+        caddeSokaklar: [],
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: false,
+        tumCaddeSokaklar: false
       });
     } else if (level === 'Mahalle') {
       const nextMahalleler = activeBolge.mahalleler.filter((x) => x.id !== itemId);
@@ -1285,7 +1673,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         iller: activeBolge.iller.slice(0, 1),
         ilceler: activeBolge.ilceler.slice(0, 1),
         mahalleler: nextMahalleler,
-        caddeSokaklar: []
+        caddeSokaklar: [],
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: false,
+        tumCaddeSokaklar: false
       });
     } else {
       const nextCaddeler = activeBolge.caddeSokaklar.filter((x) => x.id !== itemId);
@@ -1294,7 +1686,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         iller: activeBolge.iller.slice(0, 1),
         ilceler: activeBolge.ilceler.slice(0, 1),
         mahalleler: activeBolge.mahalleler.slice(0, 1),
-        caddeSokaklar: nextCaddeler
+        caddeSokaklar: nextCaddeler,
+        tumIller: false,
+        tumIlceler: false,
+        tumMahalleler: false,
+        tumCaddeSokaklar: false
       });
     }
     setIsOpen(true);
@@ -1538,12 +1934,17 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     ? bolgeSearchText
     : (selectedChips.length > 0 ? freeText : (!resolvedIlceId && !value ? freeText : value));
   const hasLocationChips = isBolgeMode
-    ? activeBolge.iller.length > 0 || activeBolge.ilceler.length > 0
+    ? Boolean(activeBolge.tumIller || activeBolge.tumIlceler || activeBolge.iller.length > 0 || activeBolge.ilceler.length > 0)
     : Boolean((ilId && ilAdi) || (ilceId && ilceAdi));
-  const hasBolgeLeafChips = isBolgeMode && (activeBolge.mahalleler.length > 0 || activeBolge.caddeSokaklar.length > 0);
+  const hasBolgeLeafChips = isBolgeMode && Boolean(
+    activeBolge.tumMahalleler ||
+    activeBolge.tumCaddeSokaklar ||
+    activeBolge.mahalleler.length > 0 ||
+    activeBolge.caddeSokaklar.length > 0
+  );
   const hasAnyChip = hasLocationChips || hasBolgeLeafChips || selectedChips.length > 0;
   const hasAnyContent = isBolgeMode
-    ? activeBolge.iller.length > 0
+    ? Boolean(activeBolge.tumIller || activeBolge.iller.length > 0)
     : Boolean((value || '').trim() || hasAnyChip);
   latestCanAutoCompleteRef.current = Boolean(canToggleMode && hasAnyContent);
   const bolgeTargetForUi = isBolgeMode ? getBolgeTargetLevel() : null;
@@ -1556,6 +1957,48 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
             ? activeBolge.mahalleler.length
             : activeBolge.caddeSokaklar.length)
     : 0;
+  const isTumSelectedForTarget = isBolgeMode && (
+    (bolgeTargetForUi === 'Il' && Boolean(activeBolge.tumIller)) ||
+    (bolgeTargetForUi === 'Ilce' && Boolean(activeBolge.tumIlceler)) ||
+    (bolgeTargetForUi === 'Mahalle' && Boolean(activeBolge.tumMahalleler)) ||
+    (bolgeTargetForUi === 'CaddeSokak' && Boolean(activeBolge.tumCaddeSokaklar))
+  );
+  const areAllFullItemsSelected = isBolgeMode && currentBolgeFullItems.length > 0 && (() => {
+    const selectedArr = bolgeTargetForUi === 'Il'
+      ? activeBolge.iller
+      : bolgeTargetForUi === 'Ilce'
+        ? activeBolge.ilceler
+        : bolgeTargetForUi === 'Mahalle'
+          ? activeBolge.mahalleler
+          : activeBolge.caddeSokaklar;
+    if (selectedArr.length < currentBolgeFullItems.length) return false;
+    const ids = new Set(selectedArr.map((x) => x.id));
+    return currentBolgeFullItems.every((item) => ids.has(item.id));
+  })();
+  const getTumLevelLabel = (level: 'Il' | 'Ilce' | 'Mahalle' | 'CaddeSokak'): string => {
+    switch (level) {
+      case 'Il':
+        return t('tum_iller', 'Tüm İller');
+      case 'Ilce':
+        return t('tum_ilceler', 'Tüm İlçeler');
+      case 'Mahalle':
+        return t('tum_mahalleler', 'Tüm Mahalleler');
+      case 'CaddeSokak':
+        return t('tum_cadde_sokaklar', 'Tüm Cadde / Sokaklar');
+    }
+  };
+  const getTumLevelDescription = (level: 'Il' | 'Ilce' | 'Mahalle' | 'CaddeSokak'): string => {
+    switch (level) {
+      case 'Il':
+        return t('tum_iller_aciklama', 'Tüm illeri tek kural olarak kapsa');
+      case 'Ilce':
+        return t('tum_ilceler_aciklama', 'Seçili ilin tüm ilçelerini kapsa');
+      case 'Mahalle':
+        return t('tum_mahalleler_aciklama', 'Seçili ilçenin tüm mahallelerini kapsa');
+      case 'CaddeSokak':
+        return t('tum_cadde_sokaklar_aciklama', 'Seçili mahallenin tüm cadde ve sokaklarını kapsa');
+    }
+  };
 
   return (
     <div
@@ -1579,10 +2022,10 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
             <div className="acik-adres-chips">
               {isBolgeMode ? (
                 <>
-                  {activeBolge.iller.map((ilItem) => (
+                  {activeBolge.tumIller ? (
                     <span
-                      key={`bolge-il-${ilItem.id}`}
-                      className={`acik-adres-chip ${!disabled && !readOnly ? 'is-clickable' : ''} ${editingChipLevel === 'Il' ? 'is-editing' : ''}`}
+                      key="bolge-tum-iller"
+                      className={`acik-adres-chip is-tum-chip ${!disabled && !readOnly ? 'is-clickable' : ''} ${editingChipLevel === 'Il' ? 'is-editing' : ''}`}
                       onMouseDown={(e) => {
                         if (disabled || readOnly) return;
                         e.preventDefault();
@@ -1591,7 +2034,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                       }}
                       title={!disabled && !readOnly ? t('il_degistir', 'İli değiştirmek için tıklayın') : undefined}
                     >
-                      <span>{ilItem.ad}</span>
+                      <span>{t('tum_iller', 'Tüm İller')}</span>
                       {!disabled && !readOnly && (
                         <button
                           type="button"
@@ -1599,7 +2042,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                           onMouseDown={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            handleRemoveBolgeChip('Il', ilItem.id);
+                            handleRemoveTumChip('Il');
                           }}
                           aria-label={t('kaldir', 'Kaldır')}
                         >
@@ -1607,11 +2050,41 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                         </button>
                       )}
                     </span>
-                  ))}
-                  {activeBolge.ilceler.map((ilceItem) => (
+                  ) : (
+                    activeBolge.iller.map((ilItem) => (
+                      <span
+                        key={`bolge-il-${ilItem.id}`}
+                        className={`acik-adres-chip ${!disabled && !readOnly ? 'is-clickable' : ''} ${editingChipLevel === 'Il' ? 'is-editing' : ''}`}
+                        onMouseDown={(e) => {
+                          if (disabled || readOnly) return;
+                          e.preventDefault();
+                          setEditingChipLevel('Il');
+                          setIsOpen(true);
+                        }}
+                        title={!disabled && !readOnly ? t('il_degistir', 'İli değiştirmek için tıklayın') : undefined}
+                      >
+                        <span>{ilItem.ad}</span>
+                        {!disabled && !readOnly && (
+                          <button
+                            type="button"
+                            className="acik-adres-chip-remove"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleRemoveBolgeChip('Il', ilItem.id);
+                            }}
+                            aria-label={t('kaldir', 'Kaldır')}
+                          >
+                            <X size={12} />
+                          </button>
+                        )}
+                      </span>
+                    ))
+                  )}
+                  {activeBolge.tumIlceler && activeBolge.iller.length === 1 ? (
                     <span
-                      key={`bolge-ilce-${ilceItem.id}`}
-                      className={`acik-adres-chip ${!disabled && !readOnly ? 'is-clickable' : ''} ${editingChipLevel === 'Ilce' ? 'is-editing' : ''}`}
+                      key="bolge-tum-ilceler"
+                      className={`acik-adres-chip is-tum-chip ${!disabled && !readOnly ? 'is-clickable' : ''} ${editingChipLevel === 'Ilce' ? 'is-editing' : ''}`}
                       onMouseDown={(e) => {
                         if (disabled || readOnly) return;
                         e.preventDefault();
@@ -1620,7 +2093,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                       }}
                       title={!disabled && !readOnly ? t('ilce_degistir', 'İlçeyi değiştirmek için tıklayın') : undefined}
                     >
-                      <span>{ilceItem.ad}</span>
+                      <span>{t('tum_ilceler', 'Tüm İlçeler')}</span>
                       {!disabled && !readOnly && (
                         <button
                           type="button"
@@ -1628,7 +2101,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                           onMouseDown={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            handleRemoveBolgeChip('Ilce', ilceItem.id);
+                            handleRemoveTumChip('Ilce');
                           }}
                           aria-label={t('kaldir', 'Kaldır')}
                         >
@@ -1636,11 +2109,41 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                         </button>
                       )}
                     </span>
-                  ))}
-                  {activeBolge.mahalleler.map((mahItem) => (
+                  ) : (
+                    activeBolge.ilceler.map((ilceItem) => (
+                      <span
+                        key={`bolge-ilce-${ilceItem.id}`}
+                        className={`acik-adres-chip ${!disabled && !readOnly ? 'is-clickable' : ''} ${editingChipLevel === 'Ilce' ? 'is-editing' : ''}`}
+                        onMouseDown={(e) => {
+                          if (disabled || readOnly) return;
+                          e.preventDefault();
+                          setEditingChipLevel('Ilce');
+                          setIsOpen(true);
+                        }}
+                        title={!disabled && !readOnly ? t('ilce_degistir', 'İlçeyi değiştirmek için tıklayın') : undefined}
+                      >
+                        <span>{ilceItem.ad}</span>
+                        {!disabled && !readOnly && (
+                          <button
+                            type="button"
+                            className="acik-adres-chip-remove"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleRemoveBolgeChip('Ilce', ilceItem.id);
+                            }}
+                            aria-label={t('kaldir', 'Kaldır')}
+                          >
+                            <X size={12} />
+                          </button>
+                        )}
+                      </span>
+                    ))
+                  )}
+                  {activeBolge.tumMahalleler && activeBolge.ilceler.length === 1 ? (
                     <span
-                      key={`bolge-mah-${mahItem.id}`}
-                      className={`acik-adres-chip ${!disabled && !readOnly ? 'is-clickable' : ''} ${editingChipLevel === 'Mahalle' ? 'is-editing' : ''}`}
+                      key="bolge-tum-mahalleler"
+                      className={`acik-adres-chip is-tum-chip ${!disabled && !readOnly ? 'is-clickable' : ''} ${editingChipLevel === 'Mahalle' ? 'is-editing' : ''}`}
                       onMouseDown={(e) => {
                         if (disabled || readOnly) return;
                         e.preventDefault();
@@ -1649,7 +2152,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                       }}
                       title={!disabled && !readOnly ? t('secenegi_degistir', 'Seçeneği değiştirmek için tıklayın') : undefined}
                     >
-                      <span>{mahItem.ad}</span>
+                      <span>{t('tum_mahalleler', 'Tüm Mahalleler')}</span>
                       {!disabled && !readOnly && (
                         <button
                           type="button"
@@ -1657,7 +2160,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                           onMouseDown={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            handleRemoveBolgeChip('Mahalle', mahItem.id);
+                            handleRemoveTumChip('Mahalle');
                           }}
                           aria-label={t('kaldir', 'Kaldır')}
                         >
@@ -1665,11 +2168,41 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                         </button>
                       )}
                     </span>
-                  ))}
-                  {activeBolge.caddeSokaklar.map((cadItem) => (
+                  ) : (
+                    activeBolge.mahalleler.map((mahItem) => (
+                      <span
+                        key={`bolge-mah-${mahItem.id}`}
+                        className={`acik-adres-chip ${!disabled && !readOnly ? 'is-clickable' : ''} ${editingChipLevel === 'Mahalle' ? 'is-editing' : ''}`}
+                        onMouseDown={(e) => {
+                          if (disabled || readOnly) return;
+                          e.preventDefault();
+                          setEditingChipLevel('Mahalle');
+                          setIsOpen(true);
+                        }}
+                        title={!disabled && !readOnly ? t('secenegi_degistir', 'Seçeneği değiştirmek için tıklayın') : undefined}
+                      >
+                        <span>{mahItem.ad}</span>
+                        {!disabled && !readOnly && (
+                          <button
+                            type="button"
+                            className="acik-adres-chip-remove"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleRemoveBolgeChip('Mahalle', mahItem.id);
+                            }}
+                            aria-label={t('kaldir', 'Kaldır')}
+                          >
+                            <X size={12} />
+                          </button>
+                        )}
+                      </span>
+                    ))
+                  )}
+                  {activeBolge.tumCaddeSokaklar && activeBolge.mahalleler.length === 1 ? (
                     <span
-                      key={`bolge-cad-${cadItem.id}`}
-                      className={`acik-adres-chip ${!disabled && !readOnly ? 'is-clickable' : ''} ${editingChipLevel === 'CaddeSokak' ? 'is-editing' : ''}`}
+                      key="bolge-tum-caddeler"
+                      className={`acik-adres-chip is-tum-chip ${!disabled && !readOnly ? 'is-clickable' : ''} ${editingChipLevel === 'CaddeSokak' ? 'is-editing' : ''}`}
                       onMouseDown={(e) => {
                         if (disabled || readOnly) return;
                         e.preventDefault();
@@ -1678,7 +2211,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                       }}
                       title={!disabled && !readOnly ? t('secenegi_degistir', 'Seçeneği değiştirmek için tıklayın') : undefined}
                     >
-                      <span>{cadItem.ad}</span>
+                      <span>{t('tum_cadde_sokaklar', 'Tüm Cadde / Sokaklar')}</span>
                       {!disabled && !readOnly && (
                         <button
                           type="button"
@@ -1686,7 +2219,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                           onMouseDown={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            handleRemoveBolgeChip('CaddeSokak', cadItem.id);
+                            handleRemoveTumChip('CaddeSokak');
                           }}
                           aria-label={t('kaldir', 'Kaldır')}
                         >
@@ -1694,7 +2227,37 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                         </button>
                       )}
                     </span>
-                  ))}
+                  ) : (
+                    activeBolge.caddeSokaklar.map((cadItem) => (
+                      <span
+                        key={`bolge-cad-${cadItem.id}`}
+                        className={`acik-adres-chip ${!disabled && !readOnly ? 'is-clickable' : ''} ${editingChipLevel === 'CaddeSokak' ? 'is-editing' : ''}`}
+                        onMouseDown={(e) => {
+                          if (disabled || readOnly) return;
+                          e.preventDefault();
+                          setEditingChipLevel('CaddeSokak');
+                          setIsOpen(true);
+                        }}
+                        title={!disabled && !readOnly ? t('secenegi_degistir', 'Seçeneği değiştirmek için tıklayın') : undefined}
+                      >
+                        <span>{cadItem.ad}</span>
+                        {!disabled && !readOnly && (
+                          <button
+                            type="button"
+                            className="acik-adres-chip-remove"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleRemoveBolgeChip('CaddeSokak', cadItem.id);
+                            }}
+                            aria-label={t('kaldir', 'Kaldır')}
+                          >
+                            <X size={12} />
+                          </button>
+                        )}
+                      </span>
+                    ))
+                  )}
                 </>
               ) : (
                 <>
@@ -1908,7 +2471,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       </div>
       {error && <FieldError error={error} />}
 
-      {isOpen && (isBolgeMode || !resolvedIcKapiId || editingChipLevel !== null) && !disabled && !readOnly && (loading || refreshing || suggestions.length > 0) && dropdownPos &&
+      {isOpen && (isBolgeMode || !resolvedIcKapiId || editingChipLevel !== null) && !disabled && !readOnly && (loading || refreshing || suggestions.length > 0 || (isBolgeMode && currentBolgeFullItems.length > 0)) && dropdownPos &&
         createPortal(
           <div
             ref={dropdownRef}
@@ -1930,14 +2493,16 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
               <span className="acik-adres-dropdown-title">
                 <Navigation size={12} />
                 <span>{getActiveStepLabel()}</span>
-                {isBolgeMode && bolgeStepCount > 0 && (
+                {isBolgeMode && (isTumSelectedForTarget || bolgeStepCount > 0) && (
                   <span className="acik-adres-bolge-count">
-                    {t('secili_adet', '{{count}} seçili', { count: bolgeStepCount })}
+                    {isTumSelectedForTarget
+                      ? t('tumu', 'Tümü')
+                      : t('secili_adet', '{{count}} seçili', { count: bolgeStepCount })}
                   </span>
                 )}
               </span>
               <div className="acik-adres-dropdown-actions">
-                {isBolgeMode && bolgeTargetForUi === 'Il' && activeBolge.iller.length === 1 && (
+                {isBolgeMode && bolgeTargetForUi === 'Il' && activeBolge.iller.length === 1 && !activeBolge.tumIller && (
                   <button
                     type="button"
                     className="acik-adres-drill-header-btn"
@@ -1951,7 +2516,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                     <ChevronRight size={12} />
                   </button>
                 )}
-                {isBolgeMode && bolgeTargetForUi === 'Ilce' && activeBolge.ilceler.length === 1 && (
+                {isBolgeMode && bolgeTargetForUi === 'Ilce' && activeBolge.ilceler.length === 1 && !activeBolge.tumIlceler && (
                   <button
                     type="button"
                     className="acik-adres-drill-header-btn"
@@ -1965,7 +2530,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                     <ChevronRight size={12} />
                   </button>
                 )}
-                {isBolgeMode && bolgeTargetForUi === 'Mahalle' && activeBolge.mahalleler.length === 1 && (
+                {isBolgeMode && bolgeTargetForUi === 'Mahalle' && activeBolge.mahalleler.length === 1 && !activeBolge.tumMahalleler && (
                   <button
                     type="button"
                     className="acik-adres-drill-header-btn"
@@ -1977,6 +2542,29 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                   >
                     <span>{t('sokaklara_gec', 'Cadde / Sokak')}</span>
                     <ChevronRight size={12} />
+                  </button>
+                )}
+                {isBolgeMode && currentBolgeFullItems.length > 0 && (
+                  <button
+                    type="button"
+                    className={`acik-adres-select-all-btn ${areAllFullItemsSelected ? 'is-active' : ''}`}
+                    disabled={loading || refreshing}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      handleToggleSelectAllBolge();
+                    }}
+                    title={
+                      areAllFullItemsSelected
+                        ? t('tumunu_kaldir', 'Tümünü Kaldır')
+                        : t('tumunu_sec', 'Tümünü Seç')
+                    }
+                  >
+                    <CheckCheck size={12} />
+                    <span>
+                      {areAllFullItemsSelected
+                        ? t('tumunu_kaldir', 'Tümünü Kaldır')
+                        : t('tumunu_sec', 'Tümünü Seç')}
+                    </span>
                   </button>
                 )}
                 {(loading || refreshing) && <Loader2 size={13} className="spinning" />}
@@ -2010,47 +2598,130 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
               </div>
             </div>
 
-            <div
-              ref={listRef}
-              className={`acik-adres-dropdown-list ${
-                suggestions.every((s) => s.seviye === 'Il' || s.seviye === 'Ilce')
-                  ? 'is-grid'
-                  : suggestions.every((s) => s.seviye === 'DisKapi' || s.seviye === 'IcKapi')
-                    ? 'is-grid-compact'
-                    : ''
-              }`}
-            >
-              {suggestions.map((item, idx) => {
-                const isSelected = isBolgeItemSelected(item);
-                const canDrillDown =
-                  isBolgeMode &&
-                  (item.seviye === 'Il' || item.seviye === 'Ilce' || item.seviye === 'Mahalle');
+            {isBolgeMode && bolgeTargetForUi && (currentBolgeFullItems.length > 0 || isTumSelectedForTarget) && (
+              <div className="acik-adres-tum-bar">
+                <div
+                  role="option"
+                  aria-selected={isTumSelectedForTarget}
+                  className={`acik-adres-dropdown-item is-bolge-item is-tum-option ${isTumSelectedForTarget ? 'is-selected' : ''}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    applyTumBolgeSelection(bolgeTargetForUi);
+                  }}
+                >
+                  <button
+                    type="button"
+                    className={`acik-adres-checkbox ${isTumSelectedForTarget ? 'is-checked' : ''}`}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      applyTumBolgeSelection(bolgeTargetForUi);
+                    }}
+                    aria-label={getTumLevelLabel(bolgeTargetForUi)}
+                  >
+                    {isTumSelectedForTarget && <Check size={11} />}
+                  </button>
+                  <div className="acik-adres-dropdown-item-body">
+                    <span className="acik-adres-dropdown-item-title">
+                      {getTumLevelLabel(bolgeTargetForUi)}
+                    </span>
+                    <span className="acik-adres-dropdown-item-sub">
+                      {getTumLevelDescription(bolgeTargetForUi)}
+                    </span>
+                  </div>
+                  {currentBolgeFullItems.length > 0 && (
+                    <span className="acik-adres-dropdown-item-badge">
+                      {currentBolgeFullItems.length}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
-                if (isBolgeMode) {
+            {suggestions.length > 0 && (
+              <div
+                ref={listRef}
+                className={`acik-adres-dropdown-list ${
+                  suggestions.every((s) => s.seviye === 'Il' || s.seviye === 'Ilce')
+                    ? 'is-grid'
+                    : suggestions.every((s) => s.seviye === 'DisKapi' || s.seviye === 'IcKapi')
+                      ? 'is-grid-compact'
+                      : ''
+                }`}
+              >
+                {suggestions.map((item, idx) => {
+                  const isSelected = isBolgeItemSelected(item);
+                  const canDrillDown =
+                    isBolgeMode &&
+                    (item.seviye === 'Il' || item.seviye === 'Ilce' || item.seviye === 'Mahalle');
+
+                  if (isBolgeMode) {
+                    return (
+                      <div
+                        key={`${item.seviye}-${item.id}`}
+                        role="option"
+                        aria-selected={isSelected}
+                        className={`acik-adres-dropdown-item is-bolge-item ${idx === activeIndex ? 'is-active' : ''} ${isSelected ? 'is-selected' : ''}`}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          applyBolgeSelection(item, 'auto');
+                        }}
+                        onMouseEnter={() => setActiveIndex(idx)}
+                      >
+                        <button
+                          type="button"
+                          className={`acik-adres-checkbox ${isSelected ? 'is-checked' : ''}`}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            applyBolgeSelection(item, 'toggle');
+                          }}
+                          aria-label={item.ad}
+                        >
+                          {isSelected && <Check size={11} />}
+                        </button>
+                        <div className="acik-adres-dropdown-item-body">
+                          {(item.seviye === 'Mahalle' || item.seviye === 'CaddeSokak') && (
+                            <span className="acik-adres-dropdown-item-level">
+                              {getItemLevelLabel(item.seviye)}
+                            </span>
+                          )}
+                          <span className="acik-adres-dropdown-item-title">{item.ad}</span>
+                          {item.subtitle && (
+                            <span className="acik-adres-dropdown-item-sub">{item.subtitle}</span>
+                          )}
+                        </div>
+                        {canDrillDown && (
+                          <button
+                            type="button"
+                            className="acik-adres-item-drill-btn"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              applyBolgeSelection(item, 'drill');
+                            }}
+                            title={t('alt_seviyeye_in', 'Alt seviyeye geç')}
+                            aria-label={t('alt_seviyeye_in', 'Alt seviyeye geç')}
+                          >
+                            <ChevronRight size={14} />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  }
+
                   return (
-                    <div
+                    <button
                       key={`${item.seviye}-${item.id}`}
-                      role="option"
-                      aria-selected={isSelected}
-                      className={`acik-adres-dropdown-item is-bolge-item ${idx === activeIndex ? 'is-active' : ''} ${isSelected ? 'is-selected' : ''}`}
+                      type="button"
+                      className={`acik-adres-dropdown-item ${idx === activeIndex ? 'is-active' : ''}`}
                       onMouseDown={(e) => {
                         e.preventDefault();
-                        applyBolgeSelection(item, 'auto');
+                        applySelection(item, { keepOpen: true, focusInput: true });
                       }}
                       onMouseEnter={() => setActiveIndex(idx)}
                     >
-                      <button
-                        type="button"
-                        className={`acik-adres-checkbox ${isSelected ? 'is-checked' : ''}`}
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          applyBolgeSelection(item, 'toggle');
-                        }}
-                        aria-label={item.ad}
-                      >
-                        {isSelected && <Check size={11} />}
-                      </button>
+                      <MapPin size={14} className="acik-adres-dropdown-item-icon" />
                       <div className="acik-adres-dropdown-item-body">
                         {(item.seviye === 'Mahalle' || item.seviye === 'CaddeSokak') && (
                           <span className="acik-adres-dropdown-item-level">
@@ -2062,52 +2733,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                           <span className="acik-adres-dropdown-item-sub">{item.subtitle}</span>
                         )}
                       </div>
-                      {canDrillDown && (
-                        <button
-                          type="button"
-                          className="acik-adres-item-drill-btn"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            applyBolgeSelection(item, 'drill');
-                          }}
-                          title={t('alt_seviyeye_in', 'Alt seviyeye geç')}
-                          aria-label={t('alt_seviyeye_in', 'Alt seviyeye geç')}
-                        >
-                          <ChevronRight size={14} />
-                        </button>
-                      )}
-                    </div>
+                    </button>
                   );
-                }
-
-                return (
-                  <button
-                    key={`${item.seviye}-${item.id}`}
-                    type="button"
-                    className={`acik-adres-dropdown-item ${idx === activeIndex ? 'is-active' : ''}`}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      applySelection(item, { keepOpen: true, focusInput: true });
-                    }}
-                    onMouseEnter={() => setActiveIndex(idx)}
-                  >
-                    <MapPin size={14} className="acik-adres-dropdown-item-icon" />
-                    <div className="acik-adres-dropdown-item-body">
-                      {(item.seviye === 'Mahalle' || item.seviye === 'CaddeSokak') && (
-                        <span className="acik-adres-dropdown-item-level">
-                          {getItemLevelLabel(item.seviye)}
-                        </span>
-                      )}
-                      <span className="acik-adres-dropdown-item-title">{item.ad}</span>
-                      {item.subtitle && (
-                        <span className="acik-adres-dropdown-item-sub">{item.subtitle}</span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                })}
+              </div>
+            )}
           </div>,
           document.body
         )}
