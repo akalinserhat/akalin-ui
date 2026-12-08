@@ -53,6 +53,10 @@ export interface HeaderContextType {
     isGlobalSearchHidden: boolean;
     /** Belirli bir sayfa/bileşen kimliği için GlobalSearch görünürlüğünü kontrol eder */
     setGlobalSearchHidden: (id: string, hidden: boolean) => void;
+    /** Seçim listesi (BaseSelectionList) açıkken GlobalSearch alanının zorunlu olarak açık gösterilip gösterilmeyeceği */
+    isGlobalSearchForceVisible: boolean;
+    /** Belirli bir seçim listesi/bileşen kimliği için GlobalSearch zorunlu görünürlüğünü kontrol eder */
+    setGlobalSearchForceVisible: (id: string, visible: boolean) => void;
     /** Uygulama içi sayfa gezinme yığını (stack) */
     navigationStack: string[];
     /** Yığında geri dönülebilecek bir önceki sayfa olup olmadığı */
@@ -88,6 +92,10 @@ export interface HeaderApiContextType {
     isGlobalSearchHidden: boolean;
     /** Belirli bir sayfa/bileşen kimliği için GlobalSearch görünürlüğünü kontrol eder */
     setGlobalSearchHidden: (id: string, hidden: boolean) => void;
+    /** Seçim listesi (BaseSelectionList) açıkken GlobalSearch alanının zorunlu olarak açık gösterilip gösterilmeyeceği */
+    isGlobalSearchForceVisible: boolean;
+    /** Belirli bir seçim listesi/bileşen kimliği için GlobalSearch zorunlu görünürlüğünü kontrol eder */
+    setGlobalSearchForceVisible: (id: string, visible: boolean) => void;
     /** Yığında geri dönülebilecek bir önceki sayfa olup olmadığı */
     canGoBack: boolean;
     /** Aktif rotayı gezinme yığını ile senkronize eder */
@@ -111,6 +119,8 @@ const defaultHeaderContext: HeaderContextType = {
     setDocumentBackInterceptor: () => { },
     isGlobalSearchHidden: false,
     setGlobalSearchHidden: () => { },
+    isGlobalSearchForceVisible: false,
+    setGlobalSearchForceVisible: () => { },
     navigationStack: [],
     canGoBack: false,
     syncNavigationStack: () => { },
@@ -128,6 +138,8 @@ const defaultHeaderApiContext: HeaderApiContextType = {
     setDocumentBackInterceptor: () => { },
     isGlobalSearchHidden: false,
     setGlobalSearchHidden: () => { },
+    isGlobalSearchForceVisible: false,
+    setGlobalSearchForceVisible: () => { },
     canGoBack: false,
     syncNavigationStack: () => { },
     popNavigationStack: () => null,
@@ -208,7 +220,16 @@ export const HeaderProvider = ({ children }: { children: React.ReactNode }) => {
     const [documentBackInterceptor, setDocumentBackInterceptorState] = useState<DocumentBackInterceptor | null>(null);
     const interceptorRef = useRef<DocumentBackInterceptor | null>(null);
     const hiddenSearchIdsRef = useRef<Set<string>>(new Set());
+    const forceVisibleSearchIdsRef = useRef<Set<string>>(new Set());
     const [isGlobalSearchHidden, setIsGlobalSearchHidden] = useState<boolean>(false);
+    const [isGlobalSearchForceVisible, setIsGlobalSearchForceVisible] = useState<boolean>(false);
+
+    const syncGlobalSearchVisibility = useCallback(() => {
+        const forceVisible = forceVisibleSearchIdsRef.current.size > 0;
+        const hidden = !forceVisible && hiddenSearchIdsRef.current.size > 0;
+        setIsGlobalSearchForceVisible(forceVisible);
+        setIsGlobalSearchHidden(hidden);
+    }, []);
 
     const setGlobalSearchHidden = useCallback((id: string, hidden: boolean) => {
         if (!id) return;
@@ -218,8 +239,19 @@ export const HeaderProvider = ({ children }: { children: React.ReactNode }) => {
         } else {
             set.delete(id);
         }
-        setIsGlobalSearchHidden(set.size > 0);
-    }, []);
+        syncGlobalSearchVisibility();
+    }, [syncGlobalSearchVisibility]);
+
+    const setGlobalSearchForceVisible = useCallback((id: string, visible: boolean) => {
+        if (!id) return;
+        const set = forceVisibleSearchIdsRef.current;
+        if (visible) {
+            set.add(id);
+        } else {
+            set.delete(id);
+        }
+        syncGlobalSearchVisibility();
+    }, [syncGlobalSearchVisibility]);
 
     const setDocumentBackInterceptor = useCallback((fn: DocumentBackInterceptor | null) => {
         interceptorRef.current = fn;
@@ -286,12 +318,14 @@ export const HeaderProvider = ({ children }: { children: React.ReactNode }) => {
         setDocumentBackInterceptor,
         isGlobalSearchHidden,
         setGlobalSearchHidden,
+        isGlobalSearchForceVisible,
+        setGlobalSearchForceVisible,
         navigationStack,
         canGoBack,
         syncNavigationStack,
         popNavigationStack,
         clearNavigationStack
-    }), [headerContent, setHeaderContent, setHeader, clearHeader, headerBreadcrumbOptions, setHeaderBreadcrumbOptions, isDocumentDirty, setIsDocumentDirty, documentBackInterceptor, setDocumentBackInterceptor, isGlobalSearchHidden, setGlobalSearchHidden, navigationStack, canGoBack, syncNavigationStack, popNavigationStack, clearNavigationStack]);
+    }), [headerContent, setHeaderContent, setHeader, clearHeader, headerBreadcrumbOptions, setHeaderBreadcrumbOptions, isDocumentDirty, setIsDocumentDirty, documentBackInterceptor, setDocumentBackInterceptor, isGlobalSearchHidden, setGlobalSearchHidden, isGlobalSearchForceVisible, setGlobalSearchForceVisible, navigationStack, canGoBack, syncNavigationStack, popNavigationStack, clearNavigationStack]);
 
     const apiValue = useMemo(() => ({
         setHeader,
@@ -303,11 +337,13 @@ export const HeaderProvider = ({ children }: { children: React.ReactNode }) => {
         setDocumentBackInterceptor,
         isGlobalSearchHidden,
         setGlobalSearchHidden,
+        isGlobalSearchForceVisible,
+        setGlobalSearchForceVisible,
         canGoBack,
         syncNavigationStack,
         popNavigationStack,
         clearNavigationStack
-    }), [setHeader, clearHeader, setHeaderBreadcrumbOptions, isDocumentDirty, setIsDocumentDirty, documentBackInterceptor, setDocumentBackInterceptor, isGlobalSearchHidden, setGlobalSearchHidden, canGoBack, syncNavigationStack, popNavigationStack, clearNavigationStack]);
+    }), [setHeader, clearHeader, setHeaderBreadcrumbOptions, isDocumentDirty, setIsDocumentDirty, documentBackInterceptor, setDocumentBackInterceptor, isGlobalSearchHidden, setGlobalSearchHidden, isGlobalSearchForceVisible, setGlobalSearchForceVisible, canGoBack, syncNavigationStack, popNavigationStack, clearNavigationStack]);
 
     return (
         <HeaderContext.Provider value={value}>

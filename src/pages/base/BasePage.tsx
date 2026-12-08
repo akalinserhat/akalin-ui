@@ -55,6 +55,7 @@ export interface BasePageProps {
   children?: React.ReactNode;
 
   // Modal / Overlay Props (Alt sayfa ve seçim ekranları için)
+  isOpen?: boolean;
   inModal?: boolean;
   overlayClassName?: string;
 

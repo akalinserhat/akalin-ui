@@ -12,11 +12,12 @@
  *    Çift tıklama hızlı onay ve seçim tamamlama işlevi görür.
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Check, X } from 'lucide-react';
 import BasePage, { BasePageProps } from './BasePage';
+import { useHeaderApi } from '../../context/HeaderContext';
 import DataTable, { Column, FetchDataArgs, DataTableProps } from '../../components/grid/DataTable';
 import ActionMenu, { ActionMenuItem, ActionMenuProps } from '../../components/menu/ActionMenu';
 
@@ -422,9 +423,22 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
 }: BaseSelectionListProps<T>) => {
   const { t } = useTranslation();
   const location = useLocation();
+  const selectionSearchForceId = useId();
+  const { setGlobalSearchForceVisible } = useHeaderApi() || {};
+  const isSelectionOpen = restProps.isOpen !== false;
   const effectiveIsMultiSelect = Boolean(isMultiSelect || multiSelect);
   const lastClickedIndexRef = useRef<number>(-1);
   const tableWrapperRef = useRef<HTMLDivElement>(null);
+
+  // BaseSelectionList açıkken (ör. BaseCardPage / BaseWizardPage üzerinde modal veya alt sayfa olarak) GlobalSearch alanını zorunlu görünür kıl
+  useEffect(() => {
+    if (!setGlobalSearchForceVisible) return;
+    const shouldForceVisible = Boolean(syncWithGlobalSearch && isSelectionOpen);
+    setGlobalSearchForceVisible(selectionSearchForceId, shouldForceVisible);
+    return () => {
+      setGlobalSearchForceVisible(selectionSearchForceId, false);
+    };
+  }, [selectionSearchForceId, syncWithGlobalSearch, isSelectionOpen, setGlobalSearchForceVisible]);
 
   // Başlangıç arama metnini (prop veya router state üzerinden) çözümleme
   const effectiveInitialSearch = useMemo(() => {
@@ -1035,6 +1049,8 @@ const BaseSelectionList = <T extends Record<string, any> = any>({
   }, [actionMenuItems, actionMenuProps, headerExtra]);
 
   const selectedCount = internalSelectedMap.size;
+
+  if (!isSelectionOpen) return null;
 
   return (
     <BasePage
