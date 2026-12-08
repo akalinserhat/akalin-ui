@@ -6029,6 +6029,16 @@ input[type="number"] {
   border: 1px solid var(--glass-border);
 }
 
+.spreadsheet-table-wrapper.is-empty {
+  display: flex;
+  flex-direction: column;
+}
+
+.spreadsheet-table-wrapper.is-empty .spreadsheet-table {
+  flex: 1 1 auto;
+  height: 100%;
+}
+
 .spreadsheet-table {
   table-layout: fixed;
   width: 100%;
@@ -6128,6 +6138,7 @@ input[type="number"] {
 .spreadsheet-empty-row {
   padding: 32px 24px;
   text-align: center;
+  vertical-align: middle;
   color: var(--text-secondary);
 }
 

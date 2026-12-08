@@ -883,7 +883,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                 />
             ) : (
                 <div
-                    className={bordered ? "spreadsheet-table-wrapper spreadsheet-table-wrapper-bordered" : "spreadsheet-table-wrapper"}
+                    className={`${bordered ? "spreadsheet-table-wrapper spreadsheet-table-wrapper-bordered" : "spreadsheet-table-wrapper"}${data.length === 0 ? " is-empty" : ""}`}
                     onClick={(e) => {
                         // Sadece grid'in boş alanına tıklanırsa (hücrenin kendisine değil, tablo arka planına)
                         if (autoAddRow && (e.target === e.currentTarget || e.target.tagName === 'TABLE' || e.target.tagName === 'TBODY')) {
@@ -1137,7 +1137,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                                         }}
                                         style={{ cursor: autoAddRow ? 'pointer' : 'default' }}
                                     >
-                                        <div className="spreadsheet-add-button-wrapper" style={{ marginBottom: (autoAddRow && (onAddRow || onCustomAddAction)) ? '12px' : '0' }}>
+                                        <div className="spreadsheet-add-button-wrapper" style={{ marginBottom: (autoAddRow && !useFloatAddButton && (onAddRow || onCustomAddAction)) ? '12px' : '0' }}>
                                             {t('auto_kayit_bulunamadi_3696', 'Kayıt bulunamadı.')}
                                             <div className="spreadsheet-empty-text">
                                                 {autoAddRow 
