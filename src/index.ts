@@ -265,7 +265,7 @@ export { default as GlobalSearch, type GlobalSearchProps, type SearchType } from
 // 10. ERP & Domain Selectors & Inputs
 export { default as CariSeciciInput } from './components/customs/select/CariSeciciInput';
 export { default as UrunGrupSeciciModal } from './pages/pageForSelect/UrunGrupSeciciModal';
-export { default as UrunGrupSecici } from './components/customs/select/UrunGrupSecici';
+export { default as UrunGrupSecici, type UrunGrupSeciciProps } from './components/customs/select/UrunGrupSecici';
 export { default as HizmetGrupSecici, type HizmetGrupSeciciProps } from './components/customs/select/HizmetGrupSecici';
 export { default as GelirGiderKartiSeciciInput, type GelirGiderKartiSeciciInputProps } from './components/input/GelirGiderKartiSeciciInput';
 export { default as IrsaliyeSeciciInput, type IrsaliyeSeciciInputProps } from './components/input/IrsaliyeSeciciInput';

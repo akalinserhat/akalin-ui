@@ -18,6 +18,7 @@ export interface BaseTreeDropdownSeciciProps {
     value?: any;
     onChange?: (id: any, rawValue: any) => void;
     treeData: TreeDropdownNode[];
+    multiple?: boolean;
     disabled?: boolean;
     required?: boolean;
     placeholder?: string;
@@ -34,6 +35,7 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
     value,
     onChange,
     treeData,
+    multiple = false,
     disabled = false,
     required = false,
     placeholder = "Seçiniz...",
@@ -71,15 +73,36 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
+    const selectedIds = useMemo<string[]>(() => {
+        if (!multiple) {
+            if (value === undefined || value === null || value === '') return [];
+            return [String(value)];
+        }
+        if (Array.isArray(value)) {
+            return value
+                .filter((v) => v !== undefined && v !== null && v !== '')
+                .map((v) => String(v));
+        }
+        if (value !== undefined && value !== null && value !== '') {
+            return [String(value)];
+        }
+        return [];
+    }, [multiple, value]);
+
+    const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
     // Portal kullanıldığında pozisyon güncelleme
     const updatePosition = () => {
         if (usePortal && containerRef.current && isDropdownOpen) {
             const rect = containerRef.current.getBoundingClientRect();
+            const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+            const targetWidth = Math.min(Math.max(rect.width, 280), viewportWidth - 16);
+            const left = Math.max(8, Math.min(rect.left, viewportWidth - targetWidth - 8));
             setDropdownStyles({
                 position: 'fixed',
                 top: rect.bottom + 4,
-                left: rect.left,
-                width: rect.width,
+                left,
+                width: targetWidth,
                 zIndex: 9999,
                 background: 'var(--bg-primary)',
                 border: '1px solid var(--glass-border)',
@@ -159,23 +182,28 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
 
     // Value dışarıdan değiştiğinde ebeveyn grupları aç
     useEffect(() => {
-        if (value !== undefined && value !== null && value !== '' && treeData.length > 0) {
-            const path = findNodePath(treeData, value);
-            if (path && path.length > 1) {
-                setExpandedNodes(prev => {
-                    const next = { ...prev };
-                    // Son eleman (hedef node) hariç üst grupları aç
-                    for (let i = 0; i < path.length - 1; i++) {
-                        next[path[i]] = true;
+        if (selectedIds.length > 0 && treeData.length > 0) {
+            setExpandedNodes(prev => {
+                let changed = false;
+                const next = { ...prev };
+                selectedIds.forEach(targetId => {
+                    const path = findNodePath(treeData, targetId);
+                    if (path && path.length > 1) {
+                        for (let i = 0; i < path.length - 1; i++) {
+                            if (!next[path[i]]) {
+                                next[path[i]] = true;
+                                changed = true;
+                            }
+                        }
                     }
-                    return next;
                 });
-            }
+                return changed ? next : prev;
+            });
         }
-    }, [value, treeData]);
+    }, [selectedIds, treeData]);
 
-    const getVisibleNodes = (nodes: TreeDropdownNode[], state: Record<string | number, boolean>, depth = 0): (TreeDropdownNode & { depth: number })[] => {
-        let result: (TreeDropdownNode & { depth: number })[] = [];
+    const getVisibleNodes = (nodes: TreeDropdownNode[], state: Record<string | number, boolean>, depth = 0): (TreeDropdownNode & { depth: number; forceExpanded?: boolean })[] => {
+        let result: (TreeDropdownNode & { depth: number; forceExpanded?: boolean })[] = [];
         nodes.forEach(node => {
             result.push({ ...node, depth });
             if (node.isGroup && state[node.id] && node.children && node.children.length > 0) {
@@ -185,15 +213,33 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
         return result;
     };
 
+    const filterTreeNodes = (nodes: TreeDropdownNode[], query: string, depth = 0): (TreeDropdownNode & { depth: number; forceExpanded?: boolean })[] => {
+        const lowerQuery = query.toLocaleLowerCase('tr-TR');
+        const matchedList: (TreeDropdownNode & { depth: number; forceExpanded?: boolean })[] = [];
+        for (const node of nodes) {
+            const textToSearch = node.searchableText || (typeof node.label === 'string' ? node.label : '');
+            const isMatch = textToSearch.toLocaleLowerCase('tr-TR').includes(lowerQuery);
+            const childMatches = node.children && node.children.length > 0 ? filterTreeNodes(node.children, query, depth + 1) : [];
+            if (isMatch || childMatches.length > 0) {
+                matchedList.push({ ...node, depth, forceExpanded: childMatches.length > 0 });
+                matchedList.push(...childMatches);
+            }
+        }
+        return matchedList;
+    };
+
     const visibleItems = useMemo(() => {
+        if (searchQuery.trim()) {
+            return filterTreeNodes(treeData, searchQuery.trim());
+        }
         return getVisibleNodes(treeData, expandedNodes);
-    }, [treeData, expandedNodes]);
+    }, [treeData, expandedNodes, searchQuery]);
 
     // Dropdown açıldığında seçili öğeyi odakla
     useEffect(() => {
         if (isDropdownOpen) {
-            if (value !== undefined && value !== null && value !== '') {
-                const idx = visibleItems.findIndex(n => n.id?.toString() === value?.toString());
+            if (selectedIds.length > 0) {
+                const idx = visibleItems.findIndex(n => selectedIdSet.has(String(n.id)));
                 setFocusedIndex(idx >= 0 ? idx : 0);
             } else {
                 setFocusedIndex(0);
@@ -208,6 +254,18 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
         setExpandedNodes(prev => ({ ...prev, [id]: !prev[id] }));
     };
 
+    const collectNodesById = (nodes: TreeDropdownNode[], idSet: Set<string>, acc: TreeDropdownNode[] = []): TreeDropdownNode[] => {
+        for (const n of nodes) {
+            if (n.id !== undefined && n.id !== null && idSet.has(String(n.id))) {
+                acc.push(n);
+            }
+            if (n.children && n.children.length > 0) {
+                collectNodesById(n.children, idSet, acc);
+            }
+        }
+        return acc;
+    };
+
     const handleSelect = (option: TreeDropdownNode | 'EXTRA_ACTION') => {
         searchStringRef.current = '';
         setSearchQuery('');
@@ -215,13 +273,35 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
         if (option === 'EXTRA_ACTION' && extraAction) {
             setIsDropdownOpen(false);
             extraAction.onClick(expandedNodes);
-        } else if (option !== 'EXTRA_ACTION') {
-            if (onChange) {
-                onChange(option.id, option.rawValue);
-            }
-            setIsDropdownOpen(false);
-            setTouched(true);
+            return;
         }
+
+        if (option === 'EXTRA_ACTION') return;
+
+        if (multiple) {
+            const targetStr = String(option.id);
+            const nextIdSet = new Set(selectedIds);
+            if (nextIdSet.has(targetStr)) {
+                nextIdSet.delete(targetStr);
+            } else {
+                nextIdSet.add(targetStr);
+            }
+            const matchedNodes = collectNodesById(treeData, nextIdSet);
+            const nextIds = matchedNodes.length > 0
+                ? matchedNodes.map(n => n.id)
+                : Array.from(nextIdSet);
+            if (onChange) {
+                onChange(nextIds, matchedNodes.map(n => n.rawValue ?? n));
+            }
+            setTouched(true);
+            return;
+        }
+
+        if (onChange) {
+            onChange(option.id, option.rawValue);
+        }
+        setIsDropdownOpen(false);
+        setTouched(true);
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -278,7 +358,7 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
                 } else {
                     const item = visibleItems[focusedIndex];
                     if (!item) break;
-                    if (item.isGroup) {
+                    if (item.isGroup && !multiple) {
                         toggleGroup(item.id);
                     } else {
                         handleSelect(item);
@@ -346,33 +426,49 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
     // Flat list üzerinde arama yapıp resolved value bulma
     let resolvedDisplayText = displayText;
     if (!resolvedDisplayText) {
-        let foundNode: TreeDropdownNode | null = null;
-        const findSelected = (nodes: TreeDropdownNode[]) => {
-            for (const n of nodes) {
-                if (foundNode) return;
-                if (n.id !== undefined && n.id !== null && value !== undefined && value !== null && n.id.toString() === value.toString()) {
-                    foundNode = n;
-                    return;
-                }
-                if (n.children && n.children.length > 0) {
-                    findSelected(n.children);
+        if (multiple) {
+            if (selectedIds.length === 0) {
+                resolvedDisplayText = '';
+            } else {
+                const matchedNodes = collectNodesById(treeData, selectedIdSet);
+                if (matchedNodes.length > 0) {
+                    resolvedDisplayText = matchedNodes
+                        .map(n => (typeof n.label === 'string' ? n.label : String(n.id)))
+                        .join(', ');
+                } else {
+                    resolvedDisplayText = selectedIds.join(', ');
                 }
             }
-        };
-        findSelected(treeData);
-
-        if (foundNode) {
-            resolvedDisplayText = typeof (foundNode as TreeDropdownNode).label === 'string' 
-                ? (foundNode as TreeDropdownNode).label as string
-                : `Seçildi (${value})`;
-        } else if (value !== undefined && value !== null && value !== '') {
-            resolvedDisplayText = `Seçildi (${value})`;
         } else {
-            resolvedDisplayText = '';
+            let foundNode: TreeDropdownNode | null = null;
+            const findSelected = (nodes: TreeDropdownNode[]) => {
+                for (const n of nodes) {
+                    if (foundNode) return;
+                    if (n.id !== undefined && n.id !== null && value !== undefined && value !== null && n.id.toString() === value.toString()) {
+                        foundNode = n;
+                        return;
+                    }
+                    if (n.children && n.children.length > 0) {
+                        findSelected(n.children);
+                    }
+                }
+            };
+            findSelected(treeData);
+
+            if (foundNode) {
+                resolvedDisplayText = typeof (foundNode as TreeDropdownNode).label === 'string' 
+                    ? (foundNode as TreeDropdownNode).label as string
+                    : `Seçildi (${value})`;
+            } else if (value !== undefined && value !== null && value !== '') {
+                resolvedDisplayText = `Seçildi (${value})`;
+            } else {
+                resolvedDisplayText = '';
+            }
         }
     }
 
-    const hasError = required && touched && !value;
+    const hasEffectiveSelection = multiple ? selectedIds.length > 0 : (value !== undefined && value !== null && value !== '');
+    const hasError = required && touched && !hasEffectiveSelection;
 
     const renderHighlightedLabel = (label: string | React.ReactNode, query: string) => {
         if (!query) return label;
@@ -402,8 +498,8 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
                 </div>
             ) : (
                 visibleItems.map((node, idx) => {
-                    const isSelected = value?.toString() === node.id?.toString();
-                    const isExpanded = expandedNodes[node.id];
+                    const isSelected = selectedIdSet.has(String(node.id));
+                    const isExpanded = Boolean(node.forceExpanded || expandedNodes[node.id]);
                     const isFocused = idx === focusedIndex;
 
                     return (
@@ -413,6 +509,7 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
                             style={{ paddingLeft: `${node.depth * 16 + 12}px` }}
                             onMouseDown={(e) => {
                                 e.preventDefault();
+                                e.stopPropagation();
                                 handleSelect(node);
                             }}
                             onMouseEnter={() => setFocusedIndex(idx)}
@@ -424,6 +521,11 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
                             }}>
                                 {node.isGroup ? (isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />) : <span style={{width: 14, display: 'inline-block'}}></span>}
                             </span>
+                            {multiple && (
+                                <span className={`tree-multi-checkbox ${isSelected ? 'checked' : ''}`}>
+                                    {isSelected && <Check size={12} />}
+                                </span>
+                            )}
                             <span className="tree-node-label" style={{ fontWeight: node.isGroup ? '600' : '400' }}>
                                 {renderHighlightedLabel(node.label, searchQuery)}
                             </span>
@@ -432,7 +534,7 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
                                     {node.suffix}
                                 </span>
                             )}
-                            {isSelected && <Check size={14} className="tree-check-icon" />}
+                            {!multiple && isSelected && <Check size={14} className="tree-check-icon" />}
                         </div>
                     );
                 })
@@ -487,9 +589,10 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
                 onClick={() => {
                     if (!disabled) setIsDropdownOpen(prev => !prev);
                 }}
-                hasSelection={!!value}
+                hasSelection={hasEffectiveSelection}
+                clearable={clearable}
                 onClear={() => {
-                    if (onChange) onChange(null, null);
+                    if (onChange) onChange(multiple ? [] : null, multiple ? [] : null);
                     setIsDropdownOpen(false);
                     setTouched(true);
                 }}
@@ -514,12 +617,29 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
 
             {isDropdownOpen && !disabled && (
                 usePortal ? createPortal(
-                    <div ref={menuRef} className="custom-tree-dropdown fade-in-fast" tabIndex={-1} style={dropdownStyles}>
+                    <div
+                        ref={menuRef}
+                        className="custom-tree-dropdown fade-in-fast"
+                        tabIndex={-1}
+                        style={dropdownStyles}
+                        onMouseDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                        }}
+                    >
                         {renderMenuContent()}
                     </div>,
                     document.body
                 ) : (
-                    <div ref={menuRef} className="custom-tree-dropdown fade-in-fast" style={dropdownStyles}>
+                    <div
+                        ref={menuRef}
+                        className="custom-tree-dropdown fade-in-fast"
+                        style={dropdownStyles}
+                        onMouseDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                        }}
+                    >
                         {renderMenuContent()}
                     </div>
                 )

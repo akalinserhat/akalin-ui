@@ -4,61 +4,122 @@
  * @description
  * Ürün veya Hizmet Grubu seçmek için kullanılan, hiyerarşik ağaç yapısını
  * (tree dropdown) bir açılır menü içinde gösteren seçici bileşendir.
+ * Tekli veya çoklu (`multiple`) seçimi ve `SpreadsheetGrid` içi (`variant="grid"`) görünümü destekler.
  *
- * Bu bileşen yalnızca Ürün Kartı ve benzeri FORM'larda kullanılır.
  * Ürün Grubu Ekle/Düzenle ekranı (UrunGrupForm) için ise @core/ui/crud/UrunGrupSecici
  * bileşenini kullanın — o bileşen BaseSeciciInput + BaseSeciciModal altyapısı üzerine
  * kuruludur ve ana grup seçiminde döngüsel seçimi engeller.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { Plus } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { BaseTreeDropdownSecici, TreeDropdownNode } from '@akalin/ui';
 
-const UrunGrupSecici = ({ id, value, onChange, disabled, style, className, tur = 1, sadecaAnaGruplar = false, hideExtraAction = false }: any) => {
-    const [gruplar, setGruplar] = useState<any[]>([]);
+export interface UrunGrupSeciciProps {
+    id?: string;
+    value?: any;
+    onChange?: (selectedId: any, rawValue?: any) => void;
+    multiple?: boolean;
+    disabled?: boolean;
+    required?: boolean;
+    placeholder?: string;
+    clearable?: boolean;
+    style?: React.CSSProperties;
+    className?: string;
+    tur?: number;
+    sadecaAnaGruplar?: boolean;
+    hideExtraAction?: boolean;
+    variant?: 'default' | 'grid';
+    usePortal?: boolean;
+    groups?: any[];
+}
+
+const inFlightRequests: Record<string, Promise<any[]>> = {};
+
+const filterGruplarByProps = (data: any[], tur: number | undefined, sadecaAnaGruplar: boolean) => {
+    let filtered = data || [];
+    if (tur !== undefined && tur !== null) {
+        filtered = filtered.filter((g: any) => {
+            const itemTur = g.tur ?? g.Tur;
+            if (itemTur === undefined || itemTur === null) return true;
+            if (typeof itemTur === 'string') {
+                if (itemTur === 'Urun') return Number(tur) === 1;
+                if (itemTur === 'Hizmet') return Number(tur) === 2;
+            }
+            return Number(itemTur) === Number(tur);
+        });
+    }
+    if (sadecaAnaGruplar) {
+        filtered = filtered.filter((g: any) => !g.ustGrupId && !g.UstGrupId);
+    }
+    return filtered;
+};
+
+const UrunGrupSecici: React.FC<UrunGrupSeciciProps> = ({
+    id,
+    value,
+    onChange,
+    multiple = false,
+    disabled,
+    required = false,
+    placeholder = 'Seçiniz...',
+    clearable = true,
+    style,
+    className,
+    tur = 1,
+    sadecaAnaGruplar = false,
+    hideExtraAction,
+    variant = 'default',
+    usePortal,
+    groups
+}) => {
+    const [fetchedGruplar, setFetchedGruplar] = useState<any[]>([]);
     const navigate = useNavigate();
     const location = useLocation();
 
-    const fetchGruplar = async () => {
-        try {
-            const res = await axios.get('/api/UrunVeHizmetGruplari', { params: { tur } });
-            const data = res.data || [];
-            let filtered = data;
-            if (tur !== undefined && tur !== null) {
-                filtered = data.filter((g: any) => {
-                    const itemTur = g.tur ?? g.Tur;
-                    if (itemTur === undefined || itemTur === null) return true;
-                    if (typeof itemTur === 'string') {
-                        if (itemTur === 'Urun') return Number(tur) === 1;
-                        if (itemTur === 'Hizmet') return Number(tur) === 2;
-                    }
-                    return Number(itemTur) === Number(tur);
-                });
-            }
-            // Sadece ana gruplar isteniyorsa, ustGrupId olmayan (kök) grupları filtrele
-            if (sadecaAnaGruplar) {
-                filtered = filtered.filter((g: any) => !g.ustGrupId && !g.UstGrupId);
-            }
-            setGruplar(filtered);
-        } catch (err) {
-            console.error(err);
-        }
-    };
-
     useEffect(() => {
-        fetchGruplar();
-    }, [tur]);
+        if (Array.isArray(groups)) return;
+        let cancelled = false;
+        const cacheKey = String(tur ?? 'all');
+
+        if (!inFlightRequests[cacheKey]) {
+            inFlightRequests[cacheKey] = axios
+                .get('/api/UrunVeHizmetGruplari', { params: { tur } })
+                .then(res => (Array.isArray(res.data) ? res.data : []))
+                .finally(() => {
+                    delete inFlightRequests[cacheKey];
+                });
+        }
+
+        inFlightRequests[cacheKey]
+            .then(data => {
+                if (!cancelled) {
+                    setFetchedGruplar(data);
+                }
+            })
+            .catch(err => {
+                console.error(err);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [tur, groups]);
+
+    const gruplar = useMemo(() => {
+        const source = Array.isArray(groups) ? groups : fetchedGruplar;
+        return filterGruplarByProps(source, tur, sadecaAnaGruplar);
+    }, [groups, fetchedGruplar, tur, sadecaAnaGruplar]);
 
     // Düz listeyi hiyerarşik ağaca dönüştürür
-    const buildTree = (flatList: any[]): TreeDropdownNode[] => {
+    const treeData = useMemo((): TreeDropdownNode[] => {
         if (sadecaAnaGruplar) {
-            return flatList.map(item => ({
+            return gruplar.map(item => ({
                 id: item.id,
                 label: item.ad || item.Ad,
-                searchableText: item.ad || item.Ad,
+                searchableText: `${item.kod || item.Kod || ''} ${item.ad || item.Ad || ''}`.trim(),
                 isGroup: false,
                 rawValue: item
             }));
@@ -66,19 +127,19 @@ const UrunGrupSecici = ({ id, value, onChange, disabled, style, className, tur =
 
         const tree: TreeDropdownNode[] = [];
         const lookup: Record<string | number, TreeDropdownNode> = {};
-        
-        flatList.forEach(item => {
-            lookup[item.id] = { 
-                id: item.id, 
+
+        gruplar.forEach(item => {
+            lookup[item.id] = {
+                id: item.id,
                 label: item.ad || item.Ad,
-                searchableText: item.ad || item.Ad,
-                isGroup: false, 
-                children: [], 
-                rawValue: item 
+                searchableText: `${item.kod || item.Kod || ''} ${item.ad || item.Ad || ''}`.trim(),
+                isGroup: false,
+                children: [],
+                rawValue: item
             };
         });
-        
-        flatList.forEach(item => {
+
+        gruplar.forEach(item => {
             const parentId = item.ustGrupId || item.UstGrupId;
             if (parentId && lookup[parentId]) {
                 lookup[parentId].children!.push(lookup[item.id]);
@@ -88,9 +149,10 @@ const UrunGrupSecici = ({ id, value, onChange, disabled, style, className, tur =
             }
         });
         return tree;
-    };
+    }, [gruplar, sadecaAnaGruplar]);
 
-    const treeData = buildTree(gruplar);
+    const resolvedHideExtraAction = hideExtraAction !== undefined ? hideExtraAction : variant === 'grid';
+    const resolvedUsePortal = usePortal !== undefined ? usePortal : variant === 'grid';
 
     return (
         <div style={{ ...style }} className={className}>
@@ -101,11 +163,27 @@ const UrunGrupSecici = ({ id, value, onChange, disabled, style, className, tur =
                     if (onChange) onChange(selectedId, rawValue);
                 }}
                 treeData={treeData}
+                multiple={multiple}
                 disabled={disabled}
-                placeholder="Seçiniz..."
-                usePortal={false}
+                required={required}
+                placeholder={placeholder}
+                clearable={clearable}
+                usePortal={resolvedUsePortal}
+                inputClassName={variant === 'grid' ? '' : 'form-input'}
+                inputStyle={variant === 'grid' ? {
+                    border: 'none',
+                    background: 'transparent',
+                    paddingLeft: '8px',
+                    paddingRight: '32px',
+                    borderRadius: 'var(--md3-shape-small, 6px)',
+                    fontSize: '13px',
+                    height: '36px',
+                    boxSizing: 'border-box',
+                    outline: 'none',
+                    boxShadow: 'none'
+                } : undefined}
                 extraAction={
-                    (!sadecaAnaGruplar && !hideExtraAction) ? {
+                    (!sadecaAnaGruplar && !resolvedHideExtraAction) ? {
                         label: `Yeni ${tur === 1 ? 'Ürün' : 'Hizmet'} Grubu Ekle`,
                         icon: <Plus size={14} style={{ marginRight: '8px' }} />,
                         onClick: (expandedNodes) => {
