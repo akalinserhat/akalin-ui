@@ -1416,12 +1416,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     fetchSuggestions
   ]);
 
-  const completeEntry = useCallback(() => {
+  const completeEntry = useCallback((forceComplete = false) => {
     setIsOpen(false);
     setEditingChipLevel(null);
     setBolgeSearchText('');
 
-    let canAutoComplete = latestCanAutoCompleteRef.current;
+    const canCompleteNow = Boolean((!displayMode || onComplete) && !disabled && !readOnly);
+    let canAutoComplete = forceComplete ? canCompleteNow : latestCanAutoCompleteRef.current;
 
     if (isBolgeMode) {
       const b = latestActiveBolgeRef.current;
@@ -1499,7 +1500,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
 
       if (normalized) {
         commitBolge(normalized);
-        canAutoComplete = Boolean(!displayMode && !disabled && !readOnly);
+        canAutoComplete = canCompleteNow;
       }
     }
 
@@ -1863,6 +1864,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
 
   const effectiveMode: 'edit' | 'view' = readOnly ? 'view' : (displayMode ?? internalMode);
   const canToggleMode = !displayMode && !disabled && !readOnly;
+  const canCompleteEntry = Boolean((!displayMode || onComplete) && !disabled && !readOnly);
 
   const handleSwitchToEdit = () => {
     if (!canToggleMode) return;
@@ -1963,7 +1965,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const hasAnyContent = isBolgeMode
     ? Boolean(activeBolge.tumIller || activeBolge.iller.length > 0)
     : Boolean((value || '').trim() || hasAnyChip);
-  latestCanAutoCompleteRef.current = Boolean(canToggleMode && hasAnyContent);
+  latestCanAutoCompleteRef.current = Boolean(
+    canCompleteEntry && (hasAnyContent || (isBolgeMode && Boolean(onComplete)))
+  );
+  const showCompleteButtonInInput = Boolean(canCompleteEntry && (isBolgeMode || hasAnyContent));
+  const hasFloatingCompleteButton = Boolean(!hasAnyChip && showCompleteButtonInInput);
   const bolgeTargetForUi = isBolgeMode ? getBolgeTargetLevel() : null;
   const bolgeStepCount = isBolgeMode
     ? (bolgeTargetForUi === 'Il'
@@ -2023,7 +2029,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       )}
       <div
         ref={inputBoxRef}
-        className={`acik-adres-input-box ${resolvedHasError ? 'is-invalid' : ''} ${disabled ? 'is-disabled' : ''}`}
+        className={`acik-adres-input-box ${resolvedHasError ? 'is-invalid' : ''} ${disabled ? 'is-disabled' : ''} ${hasFloatingCompleteButton ? 'has-floating-complete' : ''}`}
       >
         {hasAnyChip ? (
           <div className="acik-adres-input-top">
@@ -2360,13 +2366,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                 </>
               )}
             </div>
-            {canToggleMode && hasAnyContent && (
+            {showCompleteButtonInInput && (
               <button
                 type="button"
                 className="acik-adres-complete-btn"
                 onMouseDown={(e) => {
                   e.preventDefault();
-                  completeEntry();
+                  completeEntry(true);
                 }}
                 title={t('adresi_tamamla', 'Girişi tamamla')}
                 aria-label={t('adresi_tamamla', 'Girişi tamamla')}
@@ -2377,13 +2383,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
             )}
           </div>
         ) : (
-          canToggleMode && hasAnyContent && (
+          showCompleteButtonInInput && (
             <button
               type="button"
               className="acik-adres-complete-btn is-floating"
               onMouseDown={(e) => {
                 e.preventDefault();
-                completeEntry();
+                completeEntry(true);
               }}
               title={t('adresi_tamamla', 'Girişi tamamla')}
               aria-label={t('adresi_tamamla', 'Girişi tamamla')}
@@ -2589,13 +2595,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                   <RefreshCw size={12} className={refreshing ? 'spinning' : ''} />
                   <span>{t('yenile', 'Yenile')}</span>
                 </button>
-                {(isBolgeMode || (canToggleMode && hasAnyContent)) && (
+                {(isBolgeMode || (canCompleteEntry && hasAnyContent)) && (
                   <button
                     type="button"
                     className="acik-adres-complete-btn is-compact"
                     onMouseDown={(e) => {
                       e.preventDefault();
-                      completeEntry();
+                      completeEntry(true);
                     }}
                     title={t('adresi_tamamla', 'Girişi tamamla')}
                   >
