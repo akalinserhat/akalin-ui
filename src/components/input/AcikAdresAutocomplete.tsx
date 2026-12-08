@@ -122,6 +122,7 @@ export interface AcikAdresAutocompleteProps {
   bolgeValue?: AcikAdresBolgeValue | null;
   onBolgeChange?: (bolge: AcikAdresBolgeValue) => void;
   onSelectHierarchy?: (patch: AcikAdresHierarchyPatch) => void;
+  onComplete?: () => void;
   ilId?: number | string | null;
   ilceId?: number | string | null;
   ilAdi?: string | null;
@@ -154,6 +155,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   bolgeValue,
   onBolgeChange,
   onSelectHierarchy,
+  onComplete,
   ilId,
   ilceId,
   ilAdi,
@@ -1170,9 +1172,12 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     setEditingChipLevel(null);
     setBolgeSearchText('');
     if (latestCanAutoCompleteRef.current) {
-      setInternalMode('view');
+      if (!displayMode) {
+        setInternalMode('view');
+      }
+      onComplete?.();
     }
-  }, []);
+  }, [displayMode, onComplete]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
