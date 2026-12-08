@@ -14,7 +14,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import axios from 'axios';
-import { MapPin, Loader2, Navigation, X, Pencil, Eye, RefreshCw, Check, ChevronRight } from 'lucide-react';
+import { MapPin, Loader2, Navigation, X, Pencil, RefreshCw, Check, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import FieldError from '../common/FieldError';
 
@@ -187,9 +187,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const [selectedChips, setSelectedChips] = useState<SelectedAddressChip[]>([]);
   const [freeText, setFreeText] = useState('');
   const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
-  const [internalMode, setInternalMode] = useState<'edit' | 'view'>(() =>
-    readOnly || (adresModu !== 'bolge' && Boolean(adresIcKapiId)) ? 'view' : 'edit'
-  );
+  const [internalMode, setInternalMode] = useState<'edit' | 'view'>(() => {
+    if (readOnly) return 'view';
+    if (adresModu === 'bolge') {
+      return Boolean(bolgeValue && bolgeValue.iller && bolgeValue.iller.length > 0) ? 'view' : 'edit';
+    }
+    return Boolean(adresIcKapiId) ? 'view' : 'edit';
+  });
   const [editingChipLevel, setEditingChipLevel] = useState<AcikAdresSuggestionItem['seviye'] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -202,6 +206,8 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const autoSelectedKeysRef = useRef<Set<string>>(new Set());
   const autoSyncedKeysRef = useRef<Set<string>>(new Set());
   const suppressWindowFocusRef = useRef(false);
+  const pointerDownInsideRef = useRef(false);
+  const latestCanAutoCompleteRef = useRef(false);
   const justSelectedDisKapiRef = useRef(false);
   const prevIlceIdRef = useRef<number | null>(null);
   const lastHydratedKeyRef = useRef<string>('');
@@ -1159,17 +1165,29 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     fetchSuggestions
   ]);
 
+  const completeEntry = useCallback(() => {
+    setIsOpen(false);
+    setEditingChipLevel(null);
+    setBolgeSearchText('');
+    if (latestCanAutoCompleteRef.current) {
+      setInternalMode('view');
+    }
+  }, []);
+
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       const inWrapper = wrapperRef.current && wrapperRef.current.contains(target);
       const inDropdown = dropdownRef.current && dropdownRef.current.contains(target);
       if (!inWrapper && !inDropdown) {
-        setIsOpen(false);
-        setEditingChipLevel(null);
+        completeEntry();
       }
     };
+    const handleMouseUp = () => {
+      pointerDownInsideRef.current = false;
+    };
     document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('mouseup', handleMouseUp);
 
     const handleWindowBlur = () => {
       if (document.activeElement === textareaRef.current) {
@@ -1191,10 +1209,11 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
 
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('mouseup', handleMouseUp);
       window.removeEventListener('blur', handleWindowBlur);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, []);
+  }, [completeEntry]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -1435,12 +1454,6 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     });
   };
 
-  const handleSwitchToView = () => {
-    if (!canToggleMode) return;
-    setIsOpen(false);
-    setInternalMode('view');
-  };
-
   const toTurkishTitleCase = (raw?: string | null): string => {
     const trimmed = (raw || '').trim();
     if (!trimmed) return '';
@@ -1525,8 +1538,9 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   const hasBolgeLeafChips = isBolgeMode && (activeBolge.mahalleler.length > 0 || activeBolge.caddeSokaklar.length > 0);
   const hasAnyChip = hasLocationChips || hasBolgeLeafChips || selectedChips.length > 0;
   const hasAnyContent = isBolgeMode
-    ? Boolean(activeBolge.iller.length > 0 || bolgeSearchText.trim())
+    ? activeBolge.iller.length > 0
     : Boolean((value || '').trim() || hasAnyChip);
+  latestCanAutoCompleteRef.current = Boolean(canToggleMode && hasAnyContent);
   const bolgeTargetForUi = isBolgeMode ? getBolgeTargetLevel() : null;
   const bolgeStepCount = isBolgeMode
     ? (bolgeTargetForUi === 'Il'
@@ -1539,7 +1553,13 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     : 0;
 
   return (
-    <div ref={wrapperRef} className={`acik-adres-autocomplete ${className}`}>
+    <div
+      ref={wrapperRef}
+      className={`acik-adres-autocomplete ${className}`}
+      onMouseDownCapture={() => {
+        pointerDownInsideRef.current = true;
+      }}
+    >
       {label && (
         <label className="form-label">
           {label} {required && <span className="required-mark">*</span>}
@@ -1767,15 +1787,16 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
             {canToggleMode && hasAnyContent && (
               <button
                 type="button"
-                className="acik-adres-mode-btn"
+                className="acik-adres-complete-btn"
                 onMouseDown={(e) => {
                   e.preventDefault();
-                  handleSwitchToView();
+                  completeEntry();
                 }}
-                title={t('kullanici_dostu_gorunum', 'Kullanıcı dostu görünüm')}
-                aria-label={t('kullanici_dostu_gorunum', 'Kullanıcı dostu görünüm')}
+                title={t('adresi_tamamla', 'Girişi tamamla')}
+                aria-label={t('adresi_tamamla', 'Girişi tamamla')}
               >
-                <Eye size={14} />
+                <Check size={13} />
+                <span>{t('tamam', 'Tamam')}</span>
               </button>
             )}
           </div>
@@ -1783,15 +1804,16 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           canToggleMode && hasAnyContent && (
             <button
               type="button"
-              className="acik-adres-mode-btn is-floating"
+              className="acik-adres-complete-btn is-floating"
               onMouseDown={(e) => {
                 e.preventDefault();
-                handleSwitchToView();
+                completeEntry();
               }}
-              title={t('kullanici_dostu_gorunum', 'Kullanıcı dostu görünüm')}
-              aria-label={t('kullanici_dostu_gorunum', 'Kullanıcı dostu görünüm')}
+              title={t('adresi_tamamla', 'Girişi tamamla')}
+              aria-label={t('adresi_tamamla', 'Girişi tamamla')}
             >
-              <Eye size={14} />
+              <Check size={13} />
+              <span>{t('tamam', 'Tamam')}</span>
             </button>
           )
         )}
@@ -1845,6 +1867,18 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
               setIsOpen(true);
             }
           }}
+          onBlur={() => {
+            requestAnimationFrame(() => {
+              if (suppressWindowFocusRef.current || !document.hasFocus()) return;
+              if (pointerDownInsideRef.current) return;
+              const activeEl = document.activeElement;
+              const inWrapper = Boolean(activeEl && wrapperRef.current?.contains(activeEl));
+              const inDropdown = Boolean(activeEl && dropdownRef.current?.contains(activeEl));
+              if (!inWrapper && !inDropdown) {
+                completeEntry();
+              }
+            });
+          }}
           onKeyDown={handleKeyDown}
           placeholder={
             isBolgeMode
@@ -1874,6 +1908,9 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           <div
             ref={dropdownRef}
             className="acik-adres-dropdown"
+            onMouseDownCapture={() => {
+              pointerDownInsideRef.current = true;
+            }}
             style={{
               position: 'fixed',
               top: dropdownPos.top,
@@ -1951,15 +1988,15 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                   <RefreshCw size={12} className={refreshing ? 'spinning' : ''} />
                   <span>{t('yenile', 'Yenile')}</span>
                 </button>
-                {isBolgeMode && (
+                {(isBolgeMode || (canToggleMode && hasAnyContent)) && (
                   <button
                     type="button"
-                    className="acik-adres-refresh-btn"
+                    className="acik-adres-complete-btn is-compact"
                     onMouseDown={(e) => {
                       e.preventDefault();
-                      setIsOpen(false);
-                      setEditingChipLevel(null);
+                      completeEntry();
                     }}
+                    title={t('adresi_tamamla', 'Girişi tamamla')}
                   >
                     <Check size={12} />
                     <span>{t('tamam', 'Tamam')}</span>
