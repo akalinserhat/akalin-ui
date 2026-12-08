@@ -64,7 +64,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import BaseCardPageHeader, { BaseCardPageHeaderProps } from '../../components/card/BaseCardPageHeader';
 import BackButton from '../../components/button/BackButton';
 import { useHeaderApi } from '../../context/HeaderContext';
-import { Check } from 'lucide-react';
+import { Check, AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { updateDocumentTitle } from '../../utils/domUtils';
 import NextButton from '../../components/button/NextButton';
@@ -1055,29 +1055,40 @@ const BaseWizardPage: React.FC<BaseWizardPageProps> = ({
                         {steps.map((step, index) => {
                             const isActive = index === currentStepIndex;
                             const isCompleted = index < currentStepIndex;
-                            const isClickable = (isCompleted || (allowFreeNavigation && !isActive)) && !isFinishing;
+                            const hasStepError = Boolean(step.props.hasError || (step.props.errorCount && step.props.errorCount > 0));
+                            const isClickable = (isCompleted || hasStepError || (allowFreeNavigation && !isActive)) && !isFinishing;
 
                             return (
                                 <React.Fragment key={step.props.id || index}>
                                     <div
-                                        className={`wizard-step-item ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''} ${isClickable ? 'cursor-pointer' : ''} ${!(isActive || isCompleted || allowFreeNavigation) ? 'inactive' : ''}`}
+                                        className={`wizard-step-item ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''} ${hasStepError ? 'has-error' : ''} ${isClickable ? 'cursor-pointer' : ''} ${!(isActive || isCompleted || hasStepError || allowFreeNavigation) ? 'inactive' : ''}`}
                                         onClick={() => isClickable && handleStepClick(index)}
                                         title={
-                                            isCompleted
-                                                ? t('auto_bu_adima_don', 'Bu adıma dön')
-                                                : allowFreeNavigation && !isActive
-                                                    ? t('auto_bu_adima_gec', 'Bu adıma geç')
-                                                    : undefined
+                                            hasStepError
+                                                ? t('auto_eksik_veya_hatali_alanlar', 'Eksik veya hatalı alanlar var')
+                                                : isCompleted
+                                                    ? t('auto_bu_adima_don', 'Bu adıma dön')
+                                                    : allowFreeNavigation && !isActive
+                                                        ? t('auto_bu_adima_gec', 'Bu adıma geç')
+                                                        : undefined
                                         }
                                     >
-                                        <div className={`wizard-step-number ${isActive ? 'active' : isCompleted ? 'completed' : 'pending'}`}>
-                                            {isCompleted ? <Check size={16} /> : (step.props.icon || index + 1)}
+                                        <div className={`wizard-step-number ${hasStepError ? 'has-error' : isActive ? 'active' : isCompleted ? 'completed' : 'pending'}`}>
+                                            {hasStepError ? <AlertCircle size={16} /> : (isCompleted ? <Check size={16} /> : (step.props.icon || index + 1))}
                                         </div>
                                         <div className="wizard-step-label-group">
                                             <div className="wizard-step-title-row">
-                                                <span className={`wizard-step-text ${isActive ? 'active' : isCompleted ? 'completed' : 'pending'}`}>
+                                                <span className={`wizard-step-text ${hasStepError ? 'has-error' : isActive ? 'active' : isCompleted ? 'completed' : 'pending'}`}>
                                                     {step.props.title}
                                                 </span>
+                                                {hasStepError && (
+                                                    <span className="wizard-step-error-badge">
+                                                        <AlertCircle size={12} />
+                                                        {step.props.errorCount && step.props.errorCount > 0 ? (
+                                                            <span>{step.props.errorCount}</span>
+                                                        ) : null}
+                                                    </span>
+                                                )}
                                                 {step.props.badge && (
                                                     <span className="wizard-step-badge">
                                                         {step.props.badge}
