@@ -33,6 +33,7 @@ export interface UrunGrupSeciciProps {
     hideExtraAction?: boolean;
     variant?: 'default' | 'grid';
     usePortal?: boolean;
+    resizable?: boolean;
     groups?: any[];
 }
 
@@ -73,6 +74,7 @@ const UrunGrupSecici: React.FC<UrunGrupSeciciProps> = ({
     hideExtraAction,
     variant = 'default',
     usePortal,
+    resizable = true,
     groups
 }) => {
     const [fetchedGruplar, setFetchedGruplar] = useState<any[]>([]);
@@ -169,6 +171,7 @@ const UrunGrupSecici: React.FC<UrunGrupSeciciProps> = ({
                 placeholder={placeholder}
                 clearable={clearable}
                 usePortal={resolvedUsePortal}
+                resizable={resizable}
                 inputClassName={variant === 'grid' ? '' : 'form-input'}
                 inputStyle={variant === 'grid' ? {
                     border: 'none',

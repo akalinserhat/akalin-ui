@@ -26,6 +26,7 @@ export interface BaseTreeDropdownSeciciProps {
     displayText?: string;
     extraAction?: { label: string; icon?: React.ReactNode; onClick: (expandedNodes?: Record<string | number, boolean>) => void; };
     usePortal?: boolean;
+    resizable?: boolean;
     inputClassName?: string;
     inputStyle?: React.CSSProperties;
 }
@@ -43,6 +44,7 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
     displayText,
     extraAction,
     usePortal = false,
+    resizable = true,
     inputClassName,
     inputStyle
 }) => {
@@ -51,12 +53,16 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
     const [searchQuery, setSearchQuery] = useState('');
     const [expandedNodes, setExpandedNodes] = useState<Record<string | number, boolean>>({});
     const [touched, setTouched] = useState(false);
-    
+    const [customSize, setCustomSize] = useState<{ width?: number; height?: number } | null>(null);
+    const [resizeMode, setResizeMode] = useState<'both' | 'width' | 'height' | null>(null);
+
     const [dropdownStyles, setDropdownStyles] = useState<React.CSSProperties>({});
-    
+
     const containerRef = useRef<HTMLDivElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const searchStringRef = useRef<string>('');
+    const customSizeRef = useRef<{ width?: number; height?: number } | null>(null);
+    customSizeRef.current = customSize;
 
     // Dışarı tıklayınca kapat
     useEffect(() => {
@@ -93,10 +99,19 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
 
     // Portal kullanıldığında pozisyon güncelleme
     const updatePosition = () => {
+        const size = customSizeRef.current;
+        const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+        const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+        const resolvedHeight = size?.height
+            ? Math.min(Math.max(size.height, 140), viewportHeight - 24)
+            : undefined;
+
         if (usePortal && containerRef.current && isDropdownOpen) {
             const rect = containerRef.current.getBoundingClientRect();
-            const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
-            const targetWidth = Math.min(Math.max(rect.width, 280), viewportWidth - 16);
+            const defaultWidth = Math.min(Math.max(rect.width, 280), viewportWidth - 16);
+            const targetWidth = size?.width
+                ? Math.min(Math.max(size.width, 200), viewportWidth - 16)
+                : defaultWidth;
             const left = Math.max(8, Math.min(rect.left, viewportWidth - targetWidth - 8));
             setDropdownStyles({
                 position: 'fixed',
@@ -107,26 +122,82 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
                 background: 'var(--bg-primary)',
                 border: '1px solid var(--glass-border)',
                 borderRadius: '8px',
-                maxHeight: '280px',
-                overflowY: 'auto',
+                ...(resolvedHeight ? { height: resolvedHeight, maxHeight: resolvedHeight } : { maxHeight: '280px' }),
+                overflow: resizable ? 'hidden' : undefined,
+                overflowY: resizable ? 'hidden' : 'auto',
                 boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
             });
         } else if (!usePortal) {
+            const targetWidth = size?.width
+                ? Math.min(Math.max(size.width, 200), viewportWidth - 16)
+                : undefined;
             setDropdownStyles({
                 position: 'absolute',
                 top: '100%',
                 left: 0,
-                right: 0,
+                ...(targetWidth ? { width: targetWidth } : { right: 0 }),
                 zIndex: 1000,
                 background: 'var(--bg-primary)',
                 border: '1px solid var(--glass-border)',
                 borderRadius: '8px',
                 marginTop: '4px',
-                maxHeight: '280px',
-                overflowY: 'auto',
+                ...(resolvedHeight ? { height: resolvedHeight, maxHeight: resolvedHeight } : { maxHeight: '280px' }),
+                overflow: resizable ? 'hidden' : undefined,
+                overflowY: resizable ? 'hidden' : 'auto',
                 boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
             });
         }
+    };
+
+    const startResize = (e: React.MouseEvent, mode: 'both' | 'width' | 'height') => {
+        if (!resizable || !menuRef.current) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const menuRect = menuRef.current.getBoundingClientRect();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const startWidth = menuRect.width;
+        const startHeight = menuRect.height;
+
+        setResizeMode(mode);
+        const cursorMap = {
+            both: 'nwse-resize',
+            width: 'ew-resize',
+            height: 'ns-resize'
+        };
+        document.body.style.cursor = cursorMap[mode];
+        document.body.style.userSelect = 'none';
+
+        const handleMouseMove = (moveEvent: MouseEvent) => {
+            const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+            const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+            const dx = moveEvent.clientX - startX;
+            const dy = moveEvent.clientY - startY;
+
+            setCustomSize(prev => {
+                const nextWidth = (mode === 'both' || mode === 'width')
+                    ? Math.round(Math.min(Math.max(startWidth + dx, 200), viewportWidth - 16))
+                    : prev?.width;
+                const nextHeight = (mode === 'both' || mode === 'height')
+                    ? Math.round(Math.min(Math.max(startHeight + dy, 140), viewportHeight - 24))
+                    : prev?.height;
+                const next = { width: nextWidth, height: nextHeight };
+                customSizeRef.current = next;
+                return next;
+            });
+        };
+
+        const handleMouseUp = () => {
+            setResizeMode(null);
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+            window.removeEventListener('mousemove', handleMouseMove);
+            window.removeEventListener('mouseup', handleMouseUp);
+        };
+
+        window.addEventListener('mousemove', handleMouseMove);
+        window.addEventListener('mouseup', handleMouseUp);
     };
 
     useEffect(() => {
@@ -143,7 +214,7 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
                 window.removeEventListener('resize', updatePosition);
             }
         };
-    }, [isDropdownOpen, usePortal]);
+    }, [isDropdownOpen, usePortal, customSize]);
 
     // Ekranın dışına taşıyorsa yukarı aç (Portal için)
     useEffect(() => {
@@ -619,7 +690,7 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
                 usePortal ? createPortal(
                     <div
                         ref={menuRef}
-                        className="custom-tree-dropdown fade-in-fast"
+                        className={`custom-tree-dropdown fade-in-fast ${resizable ? 'custom-tree-dropdown-resizable' : ''}`}
                         tabIndex={-1}
                         style={dropdownStyles}
                         onMouseDown={(e) => {
@@ -627,20 +698,66 @@ const BaseTreeDropdownSecici: React.FC<BaseTreeDropdownSeciciProps> = ({
                             e.stopPropagation();
                         }}
                     >
-                        {renderMenuContent()}
+                        <div className={resizable ? 'custom-tree-dropdown-scroll' : undefined}>
+                            {renderMenuContent()}
+                        </div>
+                        {resizable && (
+                            <>
+                                <div
+                                    className={`custom-tree-resize-handle-right ${resizeMode === 'width' ? 'is-active' : ''}`}
+                                    onMouseDown={(e) => startResize(e, 'width')}
+                                />
+                                <div
+                                    className={`custom-tree-resize-handle-bottom ${resizeMode === 'height' ? 'is-active' : ''}`}
+                                    onMouseDown={(e) => startResize(e, 'height')}
+                                />
+                                <div
+                                    className={`custom-tree-resize-handle ${resizeMode === 'both' ? 'is-active' : ''}`}
+                                    onMouseDown={(e) => startResize(e, 'both')}
+                                    aria-hidden="true"
+                                >
+                                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                                        <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                                    </svg>
+                                </div>
+                            </>
+                        )}
                     </div>,
                     document.body
                 ) : (
                     <div
                         ref={menuRef}
-                        className="custom-tree-dropdown fade-in-fast"
+                        className={`custom-tree-dropdown fade-in-fast ${resizable ? 'custom-tree-dropdown-resizable' : ''}`}
                         style={dropdownStyles}
                         onMouseDown={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
                         }}
                     >
-                        {renderMenuContent()}
+                        <div className={resizable ? 'custom-tree-dropdown-scroll' : undefined}>
+                            {renderMenuContent()}
+                        </div>
+                        {resizable && (
+                            <>
+                                <div
+                                    className={`custom-tree-resize-handle-right ${resizeMode === 'width' ? 'is-active' : ''}`}
+                                    onMouseDown={(e) => startResize(e, 'width')}
+                                />
+                                <div
+                                    className={`custom-tree-resize-handle-bottom ${resizeMode === 'height' ? 'is-active' : ''}`}
+                                    onMouseDown={(e) => startResize(e, 'height')}
+                                />
+                                <div
+                                    className={`custom-tree-resize-handle ${resizeMode === 'both' ? 'is-active' : ''}`}
+                                    onMouseDown={(e) => startResize(e, 'both')}
+                                    aria-hidden="true"
+                                >
+                                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                                        <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                                    </svg>
+                                </div>
+                            </>
+                        )}
                     </div>
                 )
             )}
