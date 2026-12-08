@@ -56,11 +56,18 @@ export const applyCasing = (value: string, mode?: HarfDonusumu): string => {
             return value.toLocaleLowerCase('tr-TR');
 
         case 'basharflerbuyuk':
+        case 'basharfleribuyuk':
         case 'sadecebasharfleribuyuk':
+        case 'ilkharflerbuyuk':
+        case 'ilkharfleribuyuk':
         case 'capitalize':
         case 'titlecase':
         case 'title':
-            return value.replace(/([a-zA-ZçÇğĞıİöÖşŞüÜ]+)/g, (word) => {
+            return value.replace(/[a-zA-ZçÇğĞıİöÖşŞüÜ]+/g, (word, offset, fullStr) => {
+                // Kesme işaretinden sonra gelen ekler (örn: Ahmet'in, Türkiye'de) küçük kalmalı
+                if (offset > 0 && (fullStr[offset - 1] === "'" || fullStr[offset - 1] === '’')) {
+                    return word.toLocaleLowerCase('tr-TR');
+                }
                 const first = word.charAt(0).toLocaleUpperCase('tr-TR');
                 const rest = word.slice(1).toLocaleLowerCase('tr-TR');
                 return first + rest;
@@ -92,9 +99,9 @@ export const getCssTextTransform = (activeCasing?: HarfDonusumu): React.CSSPrope
     const normalized = activeCasing.toString().toLowerCase().replace(/[\s_-]/g, '');
     if (['hepsibuyuk', 'uppercase', 'upper'].includes(normalized)) return 'uppercase';
     if (['hepsikucuk', 'lowercase', 'lower'].includes(normalized)) return 'lowercase';
-    if (['basharflerbuyuk', 'sadecebasharfleribuyuk', 'capitalize', 'titlecase', 'title'].includes(normalized)) {
-        return 'capitalize';
-    }
+    // Not: 'basHarflerBuyuk' için CSS text-transform: capitalize kullanılmaz;
+    // tarayıcılar kesme işaretinden (') sonraki harfleri de görsel olarak büyük gösterebildiğinden
+    // Türkçe baş harf ve kesme işareti kuralları yalnızca applyCasing üzerinden uygulanır.
     return undefined;
 };
 

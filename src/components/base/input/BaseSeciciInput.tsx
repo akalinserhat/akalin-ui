@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useContext } from 'react';
 import { MoreVertical, X, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import AlertDialog from '../../dialog/AlertDialog';
-import { useInputSettings, applyCasing, type HarfDonusumu } from './BaseInput';
+import { useInputSettings, applyCasing, resolveActiveCasing, getCssTextTransform, type HarfDonusumu } from './BaseInput';
 import { DocumentHeaderFieldContext } from '../../../pages/base/BaseDocumentPage';
 
 export interface BaseSeciciInputProps {
@@ -78,28 +78,31 @@ const BaseSeciciInput: React.FC<BaseSeciciInputProps> = ({
     const containerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
-    const rawCasing = casing || harfDonusumu || harfFormati || textTransform || inputContext?.defaultCasing;
-    const isNone = !rawCasing || rawCasing === 'none' || rawCasing === 'girildigiGibi' || rawCasing === 'serbest';
-    const activeCasing = !readOnly && !disabled && !isNone ? rawCasing : undefined;
+    const resolvedCasing = resolveActiveCasing(casing, harfDonusumu, harfFormati, textTransform, inputContext?.defaultCasing);
+    const activeCasing = !readOnly && !disabled ? resolvedCasing : undefined;
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const rawValue = e.target.value;
+        const input = e.target;
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        const rawValue = input.value;
         const transformed = (activeCasing && rawValue) ? applyCasing(rawValue, activeCasing) : rawValue;
+
+        if (activeCasing && rawValue && transformed !== rawValue) {
+            input.value = transformed;
+            if (start !== null && end !== null) {
+                requestAnimationFrame(() => {
+                    input.setSelectionRange(start, end);
+                });
+            }
+        }
 
         if (onChange) {
             onChange(e, transformed);
         }
     };
 
-    const cssTextTransform: React.CSSProperties['textTransform'] = activeCasing
-        ? (['hepsibuyuk', 'uppercase', 'upper'].includes(activeCasing.toLowerCase().replace(/[\s_-]/g, ''))
-            ? 'uppercase'
-            : ['hepsikucuk', 'lowercase', 'lower'].includes(activeCasing.toLowerCase().replace(/[\s_-]/g, ''))
-                ? 'lowercase'
-                : ['basharflerbuyuk', 'sadecebasharfleribuyuk', 'capitalize', 'titlecase', 'title'].includes(activeCasing.toLowerCase().replace(/[\s_-]/g, ''))
-                    ? 'capitalize'
-                    : undefined)
-        : undefined;
+    const cssTextTransform = getCssTextTransform(activeCasing);
 
     const mergedInputStyle: React.CSSProperties = {
         ...(cssTextTransform ? { textTransform: cssTextTransform } : {}),
