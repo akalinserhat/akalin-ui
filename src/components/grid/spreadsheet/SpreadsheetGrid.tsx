@@ -48,6 +48,7 @@ export interface SpreadsheetGridProps {
     newRowFocusColId?: string;
     preferenceKey?: string;
     persistPreferences?: boolean;
+    renderExpandedRow?: (row: any, rowIndex: number) => React.ReactNode;
 }
 
 export type SpreadsheetSettingsColumnPosition = 'fixed' | 'inline' | 'end';
@@ -83,7 +84,8 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     error,
     newRowFocusColId,
     preferenceKey,
-    persistPreferences = true
+    persistPreferences = true,
+    renderExpandedRow
 }) => {
     const isPinned = pinSettingsColumn !== undefined
         ? pinSettingsColumn
@@ -95,10 +97,15 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     const prefComponentKey = preferenceKey || 'SpreadsheetGrid';
     const userModifiedPrefRef = useRef(false);
 
+    const getRowElement = (rIndex) => {
+        if (!tbodyRef.current) return null;
+        return tbodyRef.current.querySelector(`:scope > tr.spreadsheet-row[data-row-index="${rIndex}"]`) || tbodyRef.current.children[rIndex];
+    };
+
     useEffect(() => {
         if (selectedRowIndex !== undefined && selectedRowIndex !== null && selectedRowIndex >= 0) {
             setSelectedRow(selectedRowIndex);
-            const rowEl = tbodyRef.current?.children[selectedRowIndex] as HTMLElement;
+            const rowEl = getRowElement(selectedRowIndex) as HTMLElement;
             if (rowEl) {
                 try {
                     rowEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -190,7 +197,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     }, [activeColumns, columnWidths, columns]);
 
     const focusInputInCell = (rIndex, cIndex) => {
-        const row = tbodyRef.current?.children[rIndex];
+        const row = getRowElement(rIndex);
         if (row) {
             const cell = row.children[cIndex];
             const input = cell?.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])');
@@ -209,7 +216,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     };
 
     const focusFirstInputInRow = (rIndex) => {
-        const row = tbodyRef.current?.children[rIndex];
+        const row = getRowElement(rIndex);
         if (row) {
             for (let c = 0; c < activeColumns.length; c++) {
                 if (focusInputInCell(rIndex, c)) {
@@ -224,7 +231,7 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     };
 
     const focusNewRowTargetCell = (rIndex) => {
-        const row = tbodyRef.current?.children[rIndex];
+        const row = getRowElement(rIndex);
         if (row && newRowFocusColId) {
             const targetCell = row.querySelector(`td[data-col-id="${newRowFocusColId}"]`);
             const targetInput = targetCell?.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])') as HTMLElement | null;
@@ -787,9 +794,10 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
     };
 
     const handleFocusIn = (e) => {
-        const tr = e.target.closest('tr');
-        if (tr && tbodyRef.current) {
-            const index = Array.from(tbodyRef.current.children).indexOf(tr);
+        const tr = e.target.closest('tr.spreadsheet-row, tr.spreadsheet-expanded-row');
+        if (tr && tbodyRef.current && tr.parentElement === tbodyRef.current) {
+            const rawAttr = tr.getAttribute('data-row-index');
+            const index = rawAttr !== null ? Number(rawAttr) : Array.from(tbodyRef.current.children).indexOf(tr);
             const prevIndex = lastFocusedRowIndexRef.current;
 
             // Eğer farklı bir satıra geçildiyse ve önceki satır tablonun SON satırı ise ve BOŞ ise onu sil
@@ -1024,9 +1032,11 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                         >
                             {data.map((row, rowIndex) => {
                                 const isCurrentRowEmpty = isRowEmpty(row);
+                                const expandedContent = renderExpandedRow ? renderExpandedRow(row, rowIndex) : null;
+                                const rowKey = row._uid || row.id || rowIndex;
                                 return (
+                                <React.Fragment key={rowKey}>
                                 <tr
-                                    key={row.id || rowIndex}
                                     id={`spreadsheet-row-${row.id || rowIndex}`}
                                     data-row-id={row.id}
                                     data-row-index={rowIndex}
@@ -1123,6 +1133,20 @@ const SpreadsheetGrid: React.FC<SpreadsheetGridProps> = ({
                                         })()}
                                     </td>
                                 </tr>
+                                {expandedContent !== null && expandedContent !== undefined && expandedContent !== false && (
+                                    <tr
+                                        data-row-index={rowIndex}
+                                        className="spreadsheet-expanded-row"
+                                    >
+                                        <td
+                                            colSpan={activeColumns.length + 1}
+                                            className="spreadsheet-expanded-cell"
+                                        >
+                                            {expandedContent}
+                                        </td>
+                                    </tr>
+                                )}
+                                </React.Fragment>
                                 );
                             })}
                             {data.length === 0 && (
