@@ -995,7 +995,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
             )
           : mappedAll;
         setSuggestions(mapped);
-        setActiveIndex(mapped.length > 0 ? 0 : -1);
+        setActiveIndex(mapped.length > 0 ? (isBolgeMode ? 1 : 0) : (isBolgeMode && mappedAll.length > 0 ? 0 : -1));
         return;
       }
 
@@ -1046,7 +1046,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           }
         }
         setSuggestions(mapped);
-        setActiveIndex(mapped.length > 0 ? 0 : -1);
+        setActiveIndex(mapped.length > 0 ? (isBolgeMode ? 1 : 0) : (isBolgeMode && mappedAll.length > 0 ? 0 : -1));
         return;
       }
 
@@ -1213,7 +1213,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
           }
         }
         setSuggestions(mapped);
-        setActiveIndex(mapped.length > 0 ? 0 : -1);
+        setActiveIndex(mapped.length > 0 ? (isBolgeMode ? 1 : 0) : (isBolgeMode && mappedAll.length > 0 ? 0 : -1));
         return;
       }
 
@@ -1260,7 +1260,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
               )
             : allMahalleler;
           setSuggestions(mapped);
-          setActiveIndex(mapped.length > 0 ? 0 : -1);
+          setActiveIndex(mapped.length > 0 ? (isBolgeMode ? 1 : 0) : (isBolgeMode && allMahalleler.length > 0 ? 0 : -1));
           return;
         }
       }
@@ -1301,7 +1301,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       }
 
       setSuggestions(mapped);
-      setActiveIndex(mapped.length > 0 ? 0 : -1);
+      setActiveIndex(mapped.length > 0 ? (isBolgeMode ? 1 : 0) : (isBolgeMode ? 0 : -1));
     } catch {
       if (seq === fetchSeqRef.current) {
         setSuggestions([]);
@@ -1791,9 +1791,19 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!isOpen || suggestions.length === 0) return;
+    const bolgeTarget = isBolgeMode ? getBolgeTargetLevel() : null;
+    const hasTumInList = Boolean(
+      isBolgeMode &&
+      bolgeTarget &&
+      (currentBolgeFullItems.length > 0 ||
+        (bolgeTarget === 'Il' && activeBolge.tumIller) ||
+        (bolgeTarget === 'Ilce' && activeBolge.tumIlceler) ||
+        (bolgeTarget === 'Mahalle' && activeBolge.tumMahalleler) ||
+        (bolgeTarget === 'CaddeSokak' && activeBolge.tumCaddeSokaklar))
+    );
+    const len = suggestions.length + (hasTumInList ? 1 : 0);
+    if (!isOpen || len === 0) return;
 
-    const len = suggestions.length;
     const cols = getGridColumnCount();
     const isGrid = cols > 1;
 
@@ -1819,7 +1829,14 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       setActiveIndex((prev) => (prev > 0 ? prev - 1 : len - 1));
     } else if (e.key === 'Enter' && activeIndex >= 0 && activeIndex < len) {
       e.preventDefault();
-      applySelection(suggestions[activeIndex], { keepOpen: true, focusInput: true });
+      if (hasTumInList && activeIndex === 0 && bolgeTarget) {
+        applyTumBolgeSelection(bolgeTarget);
+      } else {
+        const sugIdx = activeIndex - (hasTumInList ? 1 : 0);
+        if (suggestions[sugIdx]) {
+          applySelection(suggestions[sugIdx], { keepOpen: true, focusInput: true });
+        }
+      }
     } else if (e.key === 'Escape') {
       e.preventDefault();
       setIsOpen(false);
@@ -1987,18 +2004,9 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
         return t('tum_cadde_sokaklar', 'Tüm Cadde / Sokaklar');
     }
   };
-  const getTumLevelDescription = (level: 'Il' | 'Ilce' | 'Mahalle' | 'CaddeSokak'): string => {
-    switch (level) {
-      case 'Il':
-        return t('tum_iller_aciklama', 'Tüm illeri tek kural olarak kapsa');
-      case 'Ilce':
-        return t('tum_ilceler_aciklama', 'Seçili ilin tüm ilçelerini kapsa');
-      case 'Mahalle':
-        return t('tum_mahalleler_aciklama', 'Seçili ilçenin tüm mahallelerini kapsa');
-      case 'CaddeSokak':
-        return t('tum_cadde_sokaklar_aciklama', 'Seçili mahallenin tüm cadde ve sokaklarını kapsa');
-    }
-  };
+  const showTumInList = Boolean(
+    isBolgeMode && bolgeTargetForUi && (currentBolgeFullItems.length > 0 || isTumSelectedForTarget)
+  );
 
   return (
     <div
@@ -2598,58 +2606,55 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
               </div>
             </div>
 
-            {isBolgeMode && bolgeTargetForUi && (currentBolgeFullItems.length > 0 || isTumSelectedForTarget) && (
-              <div className="acik-adres-tum-bar">
-                <div
-                  role="option"
-                  aria-selected={isTumSelectedForTarget}
-                  className={`acik-adres-dropdown-item is-bolge-item is-tum-option ${isTumSelectedForTarget ? 'is-selected' : ''}`}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    applyTumBolgeSelection(bolgeTargetForUi);
-                  }}
-                >
-                  <button
-                    type="button"
-                    className={`acik-adres-checkbox ${isTumSelectedForTarget ? 'is-checked' : ''}`}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      applyTumBolgeSelection(bolgeTargetForUi);
-                    }}
-                    aria-label={getTumLevelLabel(bolgeTargetForUi)}
-                  >
-                    {isTumSelectedForTarget && <Check size={11} />}
-                  </button>
-                  <div className="acik-adres-dropdown-item-body">
-                    <span className="acik-adres-dropdown-item-title">
-                      {getTumLevelLabel(bolgeTargetForUi)}
-                    </span>
-                    <span className="acik-adres-dropdown-item-sub">
-                      {getTumLevelDescription(bolgeTargetForUi)}
-                    </span>
-                  </div>
-                  {currentBolgeFullItems.length > 0 && (
-                    <span className="acik-adres-dropdown-item-badge">
-                      {currentBolgeFullItems.length}
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {suggestions.length > 0 && (
+            {(suggestions.length > 0 || showTumInList) && (
               <div
                 ref={listRef}
                 className={`acik-adres-dropdown-list ${
-                  suggestions.every((s) => s.seviye === 'Il' || s.seviye === 'Ilce')
+                  (isBolgeMode ? (bolgeTargetForUi === 'Il' || bolgeTargetForUi === 'Ilce') : suggestions.every((s) => s.seviye === 'Il' || s.seviye === 'Ilce'))
                     ? 'is-grid'
-                    : suggestions.every((s) => s.seviye === 'DisKapi' || s.seviye === 'IcKapi')
+                    : suggestions.length > 0 && suggestions.every((s) => s.seviye === 'DisKapi' || s.seviye === 'IcKapi')
                       ? 'is-grid-compact'
                       : ''
                 }`}
               >
+                {showTumInList && bolgeTargetForUi && (
+                  <div
+                    key={`tum-${bolgeTargetForUi}`}
+                    role="option"
+                    aria-selected={isTumSelectedForTarget}
+                    className={`acik-adres-dropdown-item is-bolge-item ${activeIndex === 0 ? 'is-active' : ''} ${isTumSelectedForTarget ? 'is-selected' : ''}`}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      applyTumBolgeSelection(bolgeTargetForUi);
+                    }}
+                    onMouseEnter={() => setActiveIndex(0)}
+                  >
+                    <button
+                      type="button"
+                      className={`acik-adres-checkbox ${isTumSelectedForTarget ? 'is-checked' : ''}`}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        applyTumBolgeSelection(bolgeTargetForUi);
+                      }}
+                      aria-label={getTumLevelLabel(bolgeTargetForUi)}
+                    >
+                      {isTumSelectedForTarget && <Check size={11} />}
+                    </button>
+                    <div className="acik-adres-dropdown-item-body">
+                      {(bolgeTargetForUi === 'Mahalle' || bolgeTargetForUi === 'CaddeSokak') && (
+                        <span className="acik-adres-dropdown-item-level">
+                          {getItemLevelLabel(bolgeTargetForUi)}
+                        </span>
+                      )}
+                      <span className="acik-adres-dropdown-item-title">
+                        {getTumLevelLabel(bolgeTargetForUi)}
+                      </span>
+                    </div>
+                  </div>
+                )}
                 {suggestions.map((item, idx) => {
+                  const itemDomIndex = idx + (showTumInList ? 1 : 0);
                   const isSelected = isBolgeItemSelected(item);
                   const canDrillDown =
                     isBolgeMode &&
@@ -2661,12 +2666,12 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                         key={`${item.seviye}-${item.id}`}
                         role="option"
                         aria-selected={isSelected}
-                        className={`acik-adres-dropdown-item is-bolge-item ${idx === activeIndex ? 'is-active' : ''} ${isSelected ? 'is-selected' : ''}`}
+                        className={`acik-adres-dropdown-item is-bolge-item ${itemDomIndex === activeIndex ? 'is-active' : ''} ${isSelected ? 'is-selected' : ''}`}
                         onMouseDown={(e) => {
                           e.preventDefault();
                           applyBolgeSelection(item, 'auto');
                         }}
-                        onMouseEnter={() => setActiveIndex(idx)}
+                        onMouseEnter={() => setActiveIndex(itemDomIndex)}
                       >
                         <button
                           type="button"
@@ -2714,12 +2719,12 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
                     <button
                       key={`${item.seviye}-${item.id}`}
                       type="button"
-                      className={`acik-adres-dropdown-item ${idx === activeIndex ? 'is-active' : ''}`}
+                      className={`acik-adres-dropdown-item ${itemDomIndex === activeIndex ? 'is-active' : ''}`}
                       onMouseDown={(e) => {
                         e.preventDefault();
                         applySelection(item, { keepOpen: true, focusInput: true });
                       }}
-                      onMouseEnter={() => setActiveIndex(idx)}
+                      onMouseEnter={() => setActiveIndex(itemDomIndex)}
                     >
                       <MapPin size={14} className="acik-adres-dropdown-item-icon" />
                       <div className="acik-adres-dropdown-item-body">
