@@ -316,7 +316,14 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
 
   // Global search event dinleyicisi & Header arama alanları kaydı
   const searchableFieldsJson = JSON.stringify(searchableFields || []);
+  const shouldSkipSearchRegistration = Boolean(
+    (activeModule?.hasOwnLayout || hasChildHeader) && (!searchableFields || searchableFields.length === 0)
+  );
   useEffect(() => {
+    if (shouldSkipSearchRegistration) {
+      return;
+    }
+
     const handleGlobalSearch = (e: any) => {
       if (e.detail) {
         const val = e.detail.value !== undefined ? (e.detail.value || '') : '';
@@ -343,7 +350,7 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
       window.removeEventListener('global-search', handleGlobalSearch);
       window.dispatchEvent(new CustomEvent('register-search-fields', { detail: [] }));
     };
-  }, [searchPlaceholder, searchableFieldsJson]);
+  }, [searchPlaceholder, searchableFieldsJson, shouldSkipSearchRegistration]);
 
   const getTargetModuleId = useCallback(() => {
     try {
