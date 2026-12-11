@@ -1534,11 +1534,18 @@ input[type="number"] {
 }
 
 .tree-search-highlight {
-  background-color: var(--accent-light);
-  color: var(--accent-primary);
-  border-radius: 4px;
-  padding: 0 4px;
-  font-weight: 600;
+  background-color: color-mix(in srgb, var(--accent-primary, #4f46e5) 22%, transparent);
+  color: var(--accent-primary, #4f46e5);
+  border-radius: 3px;
+  padding: 0 2px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+}
+
+.tree-node.selected .tree-search-highlight {
+  background-color: color-mix(in srgb, var(--accent-primary, #4f46e5) 30%, transparent);
 }
 
 .fade-in-fast {

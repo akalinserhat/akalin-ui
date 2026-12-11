@@ -75,6 +75,81 @@ export const extractTextFromNode = (node: React.ReactNode): string => {
     return '';
 };
 
+const TR_CHAR_MAP: Record<string, string> = {
+    'ç': 'c', 'Ç': 'c',
+    'ğ': 'g', 'Ğ': 'g',
+    'ı': 'i', 'I': 'i',
+    'İ': 'i', 'i': 'i',
+    'ö': 'o', 'Ö': 'o',
+    'ş': 's', 'Ş': 's',
+    'ü': 'u', 'Ü': 'u'
+};
+
+/**
+ * Türkçe karakterleri ve büyük/küçük harf farklarını normalize eder (1-1 karakter indeksi korunur).
+ */
+const normalizeSearchChar = (ch: string): string =>
+    TR_CHAR_MAP[ch] ?? ch.toLocaleLowerCase('tr-TR');
+
+const normalizeForSearch = (text: string): string => {
+    let result = '';
+    for (let i = 0; i < text.length; i++) {
+        result += normalizeSearchChar(text[i]);
+    }
+    return result;
+};
+
+/**
+ * Arama sorgusundaki eşleşen aralıkları [start, end] olarak bulur.
+ * Önce tam ifade eşleşmesini, yoksa boşlukla ayrılmış tüm kelimelerin eşleşmelerini döndürür.
+ */
+const findMatchRanges = (text: string, query: string): [number, number][] => {
+    const trimmed = query.trim();
+    if (!trimmed || !text) return [];
+
+    const normText = normalizeForSearch(text);
+    const normQuery = normalizeForSearch(trimmed);
+    if (!normQuery) return [];
+
+    const ranges: [number, number][] = [];
+
+    // 1. Tam ifade eşleşmesi
+    let idx = normText.indexOf(normQuery);
+    if (idx !== -1) {
+        while (idx !== -1) {
+            ranges.push([idx, idx + normQuery.length]);
+            idx = normText.indexOf(normQuery, idx + normQuery.length);
+        }
+        return ranges;
+    }
+
+    // 2. Çoklu kelime eşleşmesi (her kelime ayrı ayrı vurgulanır)
+    const tokens = normQuery.split(/\s+/).filter(Boolean);
+    if (tokens.length <= 1) return [];
+
+    for (const token of tokens) {
+        let tIdx = normText.indexOf(token);
+        if (tIdx === -1) return []; // Tüm kelimeler metinde geçmiyorsa eşleşme yok
+        while (tIdx !== -1) {
+            ranges.push([tIdx, tIdx + token.length]);
+            tIdx = normText.indexOf(token, tIdx + token.length);
+        }
+    }
+
+    // Çakışan veya bitişik aralıkları sıralayıp birleştir
+    ranges.sort((a, b) => a[0] - b[0]);
+    const merged: [number, number][] = [];
+    for (const [start, end] of ranges) {
+        const prev = merged[merged.length - 1];
+        if (prev && start <= prev[1]) {
+            prev[1] = Math.max(prev[1], end);
+        } else {
+            merged.push([start, end]);
+        }
+    }
+    return merged;
+};
+
 /**
  * Verilen düz metin içinde aranan ifadeyi Türkçe karakter duyarlı şekilde bulup
  * eşleşen kısımları <span className="tree-search-highlight"> ile sarar.
@@ -82,33 +157,27 @@ export const extractTextFromNode = (node: React.ReactNode): string => {
 export const highlightString = (text: string, query: string): React.ReactNode => {
     if (!query || !text) return text;
 
-    const lowerText = text.toLocaleLowerCase('tr-TR');
-    const lowerQuery = query.toLocaleLowerCase('tr-TR');
-    if (!lowerQuery) return text;
-
-    const idx = lowerText.indexOf(lowerQuery);
-    if (idx === -1) return text;
+    const ranges = findMatchRanges(text, query);
+    if (ranges.length === 0) return text;
 
     const parts: React.ReactNode[] = [];
-    let startIndex = 0;
-    let matchIndex = idx;
+    let cursor = 0;
     let key = 0;
 
-    while (matchIndex !== -1) {
-        if (matchIndex > startIndex) {
-            parts.push(text.substring(startIndex, matchIndex));
+    for (const [start, end] of ranges) {
+        if (start > cursor) {
+            parts.push(text.substring(cursor, start));
         }
         parts.push(
             <span key={key++} className="tree-search-highlight">
-                {text.substring(matchIndex, matchIndex + query.length)}
+                {text.substring(start, end)}
             </span>
         );
-        startIndex = matchIndex + query.length;
-        matchIndex = lowerText.indexOf(lowerQuery, startIndex);
+        cursor = end;
     }
 
-    if (startIndex < text.length) {
-        parts.push(text.substring(startIndex));
+    if (cursor < text.length) {
+        parts.push(text.substring(cursor));
     }
 
     return <>{parts}</>;
@@ -147,44 +216,55 @@ export const highlightNode = (node: React.ReactNode, query: string): React.React
     return node;
 };
 
+const isTextMatch = (text: string, query: string): boolean => {
+    const trimmed = query.trim();
+    if (!trimmed) return true;
+    const normText = normalizeForSearch(text);
+    const normQuery = normalizeForSearch(trimmed);
+    if (!normQuery) return true;
+    if (normText.includes(normQuery)) return true;
+
+    const tokens = normQuery.split(/\s+/).filter(Boolean);
+    return tokens.length > 1 && tokens.every(token => normText.includes(token));
+};
+
 /**
  * Seçeneğin arama metniyle eşleşip eşleşmediğini kontrol eder.
- * Türkçe karakter duyarlılığı (toLocaleLowerCase('tr-TR')) korunur.
+ * Türkçe karakter duyarlılığı ve çoklu kelime desteği korunur.
  */
 export const isOptionMatch = (opt: DropdownOption, query: string): boolean => {
-    if (!query) return true;
-    const lowerQuery = query.toLocaleLowerCase('tr-TR');
+    if (!query || !query.trim()) return true;
 
     // 1. Grup adı kontrolü
-    if (opt.group && opt.group.toLocaleLowerCase('tr-TR').includes(lowerQuery)) {
+    if (opt.group && isTextMatch(opt.group, query)) {
         return true;
     }
 
     // 2. DropdownOption searchText kontrolü
     if (opt.searchText !== undefined && opt.searchText !== null) {
-        if (opt.searchText.toLocaleLowerCase('tr-TR').includes(lowerQuery)) {
+        if (isTextMatch(opt.searchText, query)) {
             return true;
         }
     }
 
-    // 2. label string ise kontrol
+    // 3. label string ise kontrol
     if (typeof opt.label === 'string') {
-        if (opt.label.toLocaleLowerCase('tr-TR').includes(lowerQuery)) {
+        if (isTextMatch(opt.label, query)) {
             return true;
         }
     } else if (opt.label) {
-        // 3. label bir ReactNode ise rekürsif metin çıkarımı
+        // 4. label bir ReactNode ise rekürsif metin çıkarımı
         const extracted = extractTextFromNode(opt.label);
-        if (extracted && extracted.toLocaleLowerCase('tr-TR').includes(lowerQuery)) {
+        if (extracted && isTextMatch(extracted, query)) {
             return true;
         }
     }
 
-    // 4. rawValue alanları (ad, kdvOrani, Label, name, title)
+    // 5. rawValue alanları (ad, kdvOrani, Label, name, title)
     if (opt.rawValue) {
         const rawLabel = opt.rawValue.ad ?? opt.rawValue.kdvOrani ?? opt.rawValue.Label ?? opt.rawValue.name ?? opt.rawValue.title;
         if (rawLabel !== undefined && rawLabel !== null) {
-            if (String(rawLabel).toLocaleLowerCase('tr-TR').includes(lowerQuery)) {
+            if (isTextMatch(String(rawLabel), query)) {
                 return true;
             }
         }
@@ -552,28 +632,15 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
         if (disabled || isSubmittingCreate) return;
         const totalItems = filteredOptions.length + (hasBottomActionRow ? 1 : 0);
 
-        // Creatable modda native input yazımına izin ver (sadece navigasyon/aksiyon tuşlarını yakala)
-        if (!isCreatable) {
-            // Alphanumeric search (Typeahead)
-            if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-                if (e.key === ' ' && !isDropdownOpen) {
-                    e.preventDefault();
-                    setIsDropdownOpen(true);
-                    return;
-                }
-                if (e.key === ' ' && searchStringRef.current.length === 0) {
-                    return;
-                }
-
-                e.preventDefault();
-                if (!isDropdownOpen) {
-                    setIsDropdownOpen(true);
-                }
-
-                searchStringRef.current += e.key;
-                setSearchQuery(searchStringRef.current);
-                return;
+        // Dropdown kapalıyken veya seçili değer varken ilk tuş vuruşunda aramayı temiz başlat
+        if (!isDropdownOpen && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            setIsDropdownOpen(true);
+            if (e.key !== ' ') {
+                searchStringRef.current = e.key;
+                setSearchQuery(e.key);
             }
+            return;
         }
 
         switch (e.key) {
@@ -643,15 +710,6 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                 setIsCreatingInline(false);
                 setIsDropdownOpen(false);
                 break;
-            case 'Backspace':
-                if (!isCreatable) {
-                    e.preventDefault();
-                    if (searchStringRef.current.length > 0) {
-                        searchStringRef.current = searchStringRef.current.slice(0, -1);
-                        setSearchQuery(searchStringRef.current);
-                    }
-                }
-                break;
         }
     };
 
@@ -686,7 +744,7 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
         ? selectedIds.length > 0 && !(selectedIds.length === 1 && selectedIds[0] === 'all')
         : Boolean(value);
 
-    const inputValue = (isCreatingInline || (isDropdownOpen && (isCreatable ? searchQuery !== '' : Boolean(searchQuery))))
+    const inputValue = (isCreatingInline || isDropdownOpen)
         ? searchQuery
         : (resolvedDisplayText || '');
 
@@ -717,13 +775,14 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                     style={(isCreatable && (isDropdownOpen || isCreatingInline) && cssTextTransform) ? { textTransform: cssTextTransform } : undefined}
                     value={inputValue}
                     onChange={(e) => {
-                        if (!isCreatable || disabled || isSubmittingCreate) return;
+                        if (disabled || isSubmittingCreate) return;
                         const input = e.target;
                         const start = input.selectionStart;
                         const end = input.selectionEnd;
                         const rawVal = input.value;
-                        const val = (activeCasing && rawVal) ? applyCasing(rawVal, activeCasing) : rawVal;
-                        if (activeCasing && rawVal && val !== rawVal) {
+                        const shouldApplyCasing = isCreatable && activeCasing && rawVal;
+                        const val = shouldApplyCasing ? applyCasing(rawVal, activeCasing) : rawVal;
+                        if (shouldApplyCasing && val !== rawVal) {
                             input.value = val;
                             if (start !== null && end !== null) {
                                 requestAnimationFrame(() => {
@@ -741,17 +800,14 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                     onClick={() => {
                         if (openOnClick && !disabled && !isDropdownOpen) {
                             setIsDropdownOpen(true);
-                            if (isCreatable && hasEffectiveValue && !searchQuery) {
-                                requestAnimationFrame(() => inputRef.current?.select());
-                            }
                         }
                     }}
                     disabled={disabled || isSubmittingCreate}
-                    readOnly={!(isCreatable && (isDropdownOpen || isCreatingInline))}
+                    readOnly={disabled || isSubmittingCreate}
                     placeholder={
                         isCreatingInline
                             ? (createOptionPlaceholder || 'Yeni grup adını yazıp Enter\'a basın...')
-                            : (placeholder || 'Seçiniz...')
+                            : (isDropdownOpen && resolvedDisplayText ? resolvedDisplayText : (placeholder || 'Seçiniz...'))
                     }
                     autoComplete="off"
                 />
@@ -796,6 +852,8 @@ const BaseDropdownSecici: React.FC<BaseDropdownSeciciProps> = ({
                                 if (isDropdownOpen) {
                                     searchStringRef.current = '';
                                     setSearchQuery('');
+                                } else {
+                                    requestAnimationFrame(() => inputRef.current?.focus());
                                 }
                                 setIsDropdownOpen(!isDropdownOpen);
                             }
