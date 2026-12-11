@@ -589,6 +589,8 @@
 
 .base-card-page .md3-tab-panel,
 .base-document-page .md3-tab-panel {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 0%;
   min-height: 0;
   height: 100%;
@@ -598,6 +600,11 @@
   box-sizing: border-box;
   scrollbar-width: thin;
   scrollbar-color: var(--glass-border, rgba(0, 0, 0, 0.2)) transparent;
+}
+
+.base-document-page .md3-tab-panel:has(> .spreadsheet-container) {
+  padding: 0;
+  overflow: hidden;
 }
 
 .base-card-page .form-header-tabs,
