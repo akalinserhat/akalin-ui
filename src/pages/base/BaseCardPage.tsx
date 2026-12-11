@@ -41,6 +41,7 @@ export interface BaseCardPageProps extends Omit<BasePageProps, 'tabs' | 'activeT
   activeTabId?: string | number;
   onTabChange?: (tabId: string | number) => void;
   tabHeaderContent?: React.ReactNode;
+  tabRightContent?: React.ReactNode;
   hideIfSingleTab?: boolean;
   persistTab?: boolean;
   tabStorageKey?: string;
@@ -66,6 +67,7 @@ const BaseCardPage: React.FC<BaseCardPageProps> = ({
   activeTabId,
   onTabChange,
   tabHeaderContent,
+  tabRightContent,
   hideIfSingleTab = true,
   persistTab = true,
   tabStorageKey,
@@ -381,6 +383,7 @@ const BaseCardPage: React.FC<BaseCardPageProps> = ({
           onChange={handleTabChange}
           onTabChange={handleTabChange}
           headerContent={tabHeaderContent}
+          rightContent={tabRightContent}
           hideIfSingleTab={hideIfSingleTab}
           className="flex-1 flex flex-col"
         />
