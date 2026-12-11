@@ -84,6 +84,8 @@ export interface BaseSystemPageContextValue {
   activeTabId?: string | number;
   /** Aktif sekmeyi değiştirme */
   setActiveTabId?: (id: string | number) => void;
+  /** Alt BaseSystemPage bileşenlerinin üst başlık geri butonunu devraldığını bildirmesi için (Dahili) */
+  registerChildHeader?: (childId: string, active: boolean) => void;
 }
 
 export const BaseSystemPageContext = createSingletonContext<BaseSystemPageContextValue>(
@@ -278,7 +280,22 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
     updateDocumentTitle(effectivePageTitle);
   }, [effectivePageTitle]);
   const { setHeader, clearHeader } = useHeaderApi();
+  const parentBaseSystem = useContext(BaseSystemPageContext);
+  const parentRegisterChildHeader = parentBaseSystem?.registerChildHeader;
   const headerIdRef = useRef(Math.random().toString(36).substr(2, 9));
+  const [childHeaderIds, setChildHeaderIds] = useState<Set<string>>(() => new Set());
+  const registerChildHeader = useCallback((childId: string, active: boolean) => {
+    setChildHeaderIds(prev => {
+      const has = prev.has(childId);
+      if (active && has) return prev;
+      if (!active && !has) return prev;
+      const next = new Set(prev);
+      if (active) next.add(childId);
+      else next.delete(childId);
+      return next;
+    });
+  }, []);
+  const hasChildHeader = childHeaderIds.size > 0;
   
   const canShowAddButton = Boolean(onAdd && !hideAddButton);
   const effectiveAddButtonTitle = addButtonTitle || t('auto_yeni_ekle', 'Yeni Ekle');
@@ -421,7 +438,10 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
   // Header senkronizasyonu
   useEffect(() => {
     const shouldShow = (headerSync || showBackButton) && showBackButton !== false && (activeModule || children || renderContent || Boolean(backRoute) || Boolean(onBack));
-    if (shouldShow && setHeader) {
+    if (shouldShow && parentRegisterChildHeader) {
+      parentRegisterChildHeader(headerIdRef.current, true);
+    }
+    if (shouldShow && !hasChildHeader && setHeader) {
       const currentModId = activeModule?.id || effectiveModuleId;
       setHeader(
         headerIdRef.current,
@@ -434,6 +454,9 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
             }
             if (onBack) return onBack();
             if (backRoute) return navigate(backRoute, { state: { selectedModuleId: currentModId } });
+            if (activeModule && baseRoute) {
+              return navigate(baseRoute, { state: { selectedModuleId: currentModId } });
+            }
             if (window.history.state && window.history.state.idx > 0) {
               navigate(-1);
             } else if (baseRoute) {
@@ -443,10 +466,17 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
           title={backTitle || t('auto_geri_don', 'Geri Dön')} 
         />
       );
-
-      return () => clearHeader && clearHeader(headerIdRef.current);
     }
-  }, [activeModule, effectiveModuleId, children, renderContent, baseRoute, backRoute, onBack, backTitle, showBackButton, headerSync, setHeader, clearHeader, navigate, systemModuleStorageKey, t]);
+
+    return () => {
+      if (shouldShow && parentRegisterChildHeader) {
+        parentRegisterChildHeader(headerIdRef.current, false);
+      }
+      if (clearHeader) {
+        clearHeader(headerIdRef.current);
+      }
+    };
+  }, [activeModule, effectiveModuleId, children, renderContent, baseRoute, backRoute, onBack, backTitle, showBackButton, headerSync, hasChildHeader, parentRegisterChildHeader, setHeader, clearHeader, navigate, systemModuleStorageKey, t]);
 
   const handleCardClick = (modId: string) => {
     try {
@@ -501,8 +531,9 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
     tabs: dynamicTabs || propsTabs,
     setTabs: setDynamicTabs,
     activeTabId: currentActiveTabId,
-    setActiveTabId: handleTabChange
-  }), [activeSearchTerm, searchType, searchPlaceholder, filterItems, onSearchChange, dynamicTabs, propsTabs, currentActiveTabId, handleTabChange]);
+    setActiveTabId: handleTabChange,
+    registerChildHeader
+  }), [activeSearchTerm, searchType, searchPlaceholder, filterItems, onSearchChange, dynamicTabs, propsTabs, currentActiveTabId, handleTabChange, registerChildHeader]);
 
   // 1) DETAY SAYFASI VEYA MÜSTAKİL MODÜL GÖRÜNÜMÜ
   const hasTabs = Boolean((propsTabs && propsTabs.length > 0) || (dynamicTabs && dynamicTabs.length > 0));
