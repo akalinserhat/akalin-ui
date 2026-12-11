@@ -602,6 +602,8 @@
   scrollbar-color: var(--glass-border, rgba(0, 0, 0, 0.2)) transparent;
 }
 
+.base-card-page .md3-tab-panel:has(.table-container),
+.base-card-page .md3-tab-panel:has(> .spreadsheet-container),
 .base-document-page .md3-tab-panel:has(> .spreadsheet-container) {
   padding: 0;
   overflow: hidden;
