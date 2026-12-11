@@ -18,6 +18,7 @@ export interface AlertDialogProps {
   cancelText?: string;
   children?: React.ReactNode;
   showCancel?: boolean;
+  danger?: boolean;
   extraActions?: React.ReactNode;
 }
 
@@ -32,6 +33,7 @@ const AlertDialog = ({
   cancelText = 'İptal',
   children,
   showCancel = false,
+  danger = false,
   extraActions
 }: AlertDialogProps) => {
   const [isProcessing, setIsProcessing] = React.useState(false);
@@ -50,19 +52,22 @@ const AlertDialog = ({
   const getConfig = () => {
     switch (type) {
       case 'error':
-        return { icon: <XCircle size={32} color="#ef4444" />, color: '#ef4444' };
+        return { icon: <XCircle size={24} />, variantClass: 'alert-dialog-icon--error' };
       case 'warning':
-        return { icon: <AlertTriangle size={32} color="#f59e0b" />, color: '#f59e0b' };
+        return { icon: <AlertTriangle size={24} />, variantClass: 'alert-dialog-icon--warning' };
       case 'confirm':
-        return { icon: <AlertTriangle size={32} color="#3b82f6" />, color: '#3b82f6' };
+        return {
+          icon: <AlertTriangle size={24} />,
+          variantClass: danger ? 'alert-dialog-icon--error' : 'alert-dialog-icon--info'
+        };
       case 'success':
-        return { icon: <CheckCircle size={32} color="#10b981" />, color: '#10b981' };
+        return { icon: <CheckCircle size={24} />, variantClass: 'alert-dialog-icon--success' };
       default:
-        return { icon: <Info size={32} color="#3b82f6" />, color: '#3b82f6' };
+        return { icon: <Info size={24} />, variantClass: 'alert-dialog-icon--info' };
     }
   };
 
-  const { icon } = getConfig();
+  const { icon, variantClass } = getConfig();
 
   const handleConfirm = async () => {
     if (isProcessing) return;
@@ -82,14 +87,14 @@ const AlertDialog = ({
     <Modal isOpen={isOpen} onClose={onClose} title={title} size={isMobile ? "full" : "md"} hideMaximize={true} backdropOnly={false}>
       <div className="alert-dialog-container">
         <div className="alert-dialog-content">
-          <div className="alert-dialog-icon">
+          <div className={`alert-dialog-icon ${variantClass}`}>
             {icon}
           </div>
           <div className="alert-dialog-text">
             {message && typeof message === 'string' ? (
-              <p>{message}</p>
+              <p className="alert-dialog-message">{message}</p>
             ) : (
-              <div>{message}</div>
+              <div className="alert-dialog-message">{message}</div>
             )}
             {children}
           </div>
@@ -101,7 +106,7 @@ const AlertDialog = ({
             </button>
           )}
           <OkButton 
-            style={type === 'error' ? { backgroundColor: '#ef4444', borderColor: '#ef4444' } : {}}
+            style={(type === 'error' || danger) ? { backgroundColor: '#ef4444', borderColor: '#ef4444' } : {}}
             onClick={handleConfirm}
             isSaving={isProcessing}
             text={confirmText}

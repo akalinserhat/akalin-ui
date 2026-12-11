@@ -3873,6 +3873,7 @@ input[type="number"] {
   display: flex;
   flex-direction: column;
   height: 100%;
+  padding-top: 4px;
 }
 
 .alert-dialog-content {
@@ -3884,20 +3885,60 @@ input[type="number"] {
 
 .alert-dialog-icon {
   flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.alert-dialog-icon--error {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+.alert-dialog-icon--warning {
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+}
+
+.alert-dialog-icon--info {
+  color: var(--primary, #3b82f6);
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.25);
+}
+
+.alert-dialog-icon--success {
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.25);
 }
 
 .alert-dialog-text {
   flex: 1;
   overflow: hidden;
+  padding-top: 2px;
+}
+
+.alert-dialog-message {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  white-space: pre-line;
+  word-break: break-word;
 }
 
 .alert-dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 10px;
   margin-top: 24px;
   padding-top: 16px;
-  border-top: 1px solid var(--glass-border);
+  border-top: 1px solid var(--glass-border, var(--border-color));
 }
 
 @media (max-width: 768px) {
