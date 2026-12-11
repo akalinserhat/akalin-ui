@@ -49,12 +49,20 @@ export const BankaHesapSecici: React.FC<BankaHesapSeciciProps> = ({
 }) => {
     const { t } = useTranslation();
     const defaultPlaceholder = placeholder || t('BankaHesapSecici_hesapSeciniz', { defaultValue: 'Banka hesabı seçiniz...' });
+    const noBankPlaceholder = t('BankaSubeSecici_onceBankaSeciniz', { defaultValue: 'Önce Banka Seçiniz' });
     const [hesaplar, setHesaplar] = useState<any[]>([]);
-    const [loading, setLoading] = useState<boolean>(true);
+    const [loading, setLoading] = useState<boolean>(false);
 
     useEffect(() => {
         let isMounted = true;
+        if (!bankaId) {
+            setHesaplar([]);
+            setLoading(false);
+            return;
+        }
+
         const fetchHesaplar = async () => {
+            setLoading(true);
             try {
                 const res = await axios.get('/api/BankaHesaplari');
                 if (isMounted) {
@@ -74,7 +82,7 @@ export const BankaHesapSecici: React.FC<BankaHesapSeciciProps> = ({
         return () => {
             isMounted = false;
         };
-    }, []);
+    }, [bankaId]);
 
     const filteredHesaplar = useMemo(() => {
         let result = hesaplar;
@@ -127,9 +135,9 @@ export const BankaHesapSecici: React.FC<BankaHesapSeciciProps> = ({
             value={value?.toString()}
             onChange={onChange}
             options={options}
-            disabled={disabled || loading}
+            disabled={disabled || loading || !bankaId}
             clearable={clearable}
-            placeholder={loading ? (t('BankaHesapSecici_hesaplarYukleniyor', { defaultValue: 'Hesaplar yükleniyor...' })) : defaultPlaceholder}
+            placeholder={!bankaId ? noBankPlaceholder : loading ? (t('BankaHesapSecici_hesaplarYukleniyor', { defaultValue: 'Hesaplar yükleniyor...' })) : defaultPlaceholder}
             style={style}
             className={className}
             displayText={selectedText}
