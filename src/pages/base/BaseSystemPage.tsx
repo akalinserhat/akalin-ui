@@ -58,9 +58,24 @@ export interface SystemSettingModule {
 export interface BaseSystemPageSearchField {
   id: string;
   label: string;
-  type?: string;
+  type?: 'text' | 'enum' | 'date' | 'dateRange' | 'number' | 'custom' | string;
   placeholder?: string;
   iconName?: string;
+  category?: 'search' | 'filter';
+  options?: Array<{ id: string | number; label: string; iconName?: string }>;
+  [key: string]: any;
+}
+
+export interface BaseSystemPageSearchQuery {
+  searchTerm: string;
+  searchType: string;
+  filterTypes: string[];
+  rawDetail?: any;
+}
+
+export interface BaseSystemPageSearchConfig {
+  fields: BaseSystemPageSearchField[];
+  onFilterChange?: (query: BaseSystemPageSearchQuery) => void;
 }
 
 export interface BaseSystemPageContextValue {
@@ -72,6 +87,8 @@ export interface BaseSystemPageContextValue {
   isSearching: boolean;
   /** Aktif arama kriteri ('Tumu', 'Ad', 'Kod' vb.) */
   searchType: string;
+  /** Global Search üzerinden seçili enum filtre ID listesi */
+  activeFilters: string[];
   /** Aktif arama yer tutucu metni */
   searchPlaceholder: string;
   /** Verilen dizi öğelerini arama terimine göre Türkçe duyarlı filtreleyen yardımcı metot */
@@ -95,6 +112,7 @@ export const BaseSystemPageContext = createSingletonContext<BaseSystemPageContex
     setSearchTerm: () => {},
     isSearching: false,
     searchType: 'Tumu',
+    activeFilters: [],
     searchPlaceholder: '',
     filterItems: (items) => items,
     tabs: undefined,
@@ -111,7 +129,7 @@ export const BaseSystemPageContext = createSingletonContext<BaseSystemPageContex
  */
 export const useBaseSystemPage = () => useContext(BaseSystemPageContext);
 
-export interface BaseSystemPageProps {
+export interface BaseSystemPageBaseProps {
   title?: string;
   pageTitle?: string;
   subtitle?: string;
@@ -127,6 +145,7 @@ export interface BaseSystemPageProps {
   onSearchChange?: (term: string, type?: string) => void;
   searchPlaceholder?: string;
   searchableFields?: BaseSystemPageSearchField[];
+  searchConfig?: BaseSystemPageSearchConfig;
   emptyMessage?: string;
   gridColumns?: string;
   hideHeader?: boolean;
@@ -172,6 +191,18 @@ export interface BaseSystemPageProps {
   rightContent?: React.ReactNode;
 }
 
+/**
+ * Discriminated Union:
+ * - Kapsayıcı / menü modunda (`modules` verildiğinde) `searchConfig` opsiyoneldir.
+ * - Liste / içerik modunda yeni sayfalarda `searchConfig` zorunludur (geriye dönük uyumluluk için `searchableFields` desteklenir).
+ */
+export type BaseSystemPageProps = BaseSystemPageBaseProps & (
+  | { modules: SystemSettingModule[]; searchConfig?: BaseSystemPageSearchConfig }
+  | { searchConfig: BaseSystemPageSearchConfig }
+  | { searchableFields: BaseSystemPageSearchField[] }
+  | { tabs: BaseTabItem[] }
+);
+
 const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
   title = "Sistem Ayarları",
   subtitle = "Sistemin genel ayarlarını, entegrasyonlarını ve yapılandırmalarını buradan yönetin.",
@@ -187,6 +218,7 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
   searchTerm: externalSearchTerm,
   searchPlaceholder = "Ayarlarda ara...",
   searchableFields,
+  searchConfig,
   onSearchChange,
   emptyMessage = "Aramaya uygun ayar grubu bulunamadı.",
   gridColumns = "repeat(auto-fill, minmax(280px, 1fr))",
@@ -302,7 +334,11 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
 
   const [internalSearchTerm, setInternalSearchTerm] = useState('');
   const [searchType, setSearchType] = useState('Tumu');
+  const [activeFilters, setActiveFilters] = useState<string[]>([]);
   const activeSearchTerm = externalSearchTerm !== undefined ? externalSearchTerm : internalSearchTerm;
+  const effectiveSearchFields = searchConfig?.fields || searchableFields;
+  const onFilterChangeRef = useRef(searchConfig?.onFilterChange);
+  onFilterChangeRef.current = searchConfig?.onFilterChange;
 
   // Türkçe duyarlı genel arama filtreleyici yardımcı fonksiyon
   const filterItems = useCallback(<T,>(items: T[], getSearchableFields: (item: T) => (string | undefined | null)[]): T[] => {
@@ -315,9 +351,9 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
   }, [activeSearchTerm]);
 
   // Global search event dinleyicisi & Header arama alanları kaydı
-  const searchableFieldsJson = JSON.stringify(searchableFields || []);
+  const searchableFieldsJson = JSON.stringify(effectiveSearchFields || []);
   const shouldSkipSearchRegistration = Boolean(
-    (activeModule?.hasOwnLayout || hasChildHeader) && (!searchableFields || searchableFields.length === 0)
+    (activeModule?.hasOwnLayout || hasChildHeader) && (!effectiveSearchFields || effectiveSearchFields.length === 0)
   );
   useEffect(() => {
     if (shouldSkipSearchRegistration) {
@@ -327,19 +363,37 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
     const handleGlobalSearch = (e: any) => {
       if (e.detail) {
         const val = e.detail.value !== undefined ? (e.detail.value || '') : '';
-        const type = e.detail.type || 'Tumu';
+        const resolvedSearchType =
+          e.detail.searchType ||
+          e.detail.activeSearchType?.id ||
+          (e.detail.type && !String(e.detail.type).includes(',') ? e.detail.type : 'Tumu');
+        const filterTypes: string[] = Array.isArray(e.detail.filterTypes)
+          ? e.detail.filterTypes.map(String)
+          : Array.isArray(e.detail.selectedFilterTypes)
+            ? e.detail.selectedFilterTypes.map((f: any) => String(f.id))
+            : [];
+
         setInternalSearchTerm(val);
-        setSearchType(type);
+        setSearchType(resolvedSearchType);
+        setActiveFilters(filterTypes);
         if (onSearchChange) {
-          onSearchChange(val, type);
+          onSearchChange(val, resolvedSearchType);
+        }
+        if (onFilterChangeRef.current) {
+          onFilterChangeRef.current({
+            searchTerm: val,
+            searchType: resolvedSearchType,
+            filterTypes,
+            rawDetail: e.detail
+          });
         }
       }
     };
 
     window.addEventListener('global-search', handleGlobalSearch);
 
-    const fieldsToRegister = searchableFields && searchableFields.length > 0
-      ? searchableFields
+    const fieldsToRegister = effectiveSearchFields && effectiveSearchFields.length > 0
+      ? effectiveSearchFields
       : [{ id: 'Tumu', label: t('Tümü', 'Tümü'), type: 'text', placeholder: t(searchPlaceholder, searchPlaceholder) }];
 
     window.dispatchEvent(new CustomEvent('register-search-fields', {
@@ -533,6 +587,7 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
     },
     isSearching: Boolean(activeSearchTerm && activeSearchTerm.trim().length > 0),
     searchType,
+    activeFilters,
     searchPlaceholder,
     filterItems,
     tabs: dynamicTabs || propsTabs,
@@ -540,7 +595,7 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
     activeTabId: currentActiveTabId,
     setActiveTabId: handleTabChange,
     registerChildHeader
-  }), [activeSearchTerm, searchType, searchPlaceholder, filterItems, onSearchChange, dynamicTabs, propsTabs, currentActiveTabId, handleTabChange, registerChildHeader]);
+  }), [activeSearchTerm, searchType, activeFilters, searchPlaceholder, filterItems, onSearchChange, dynamicTabs, propsTabs, currentActiveTabId, handleTabChange, registerChildHeader]);
 
   // 1) DETAY SAYFASI VEYA MÜSTAKİL MODÜL GÖRÜNÜMÜ
   const hasTabs = Boolean((propsTabs && propsTabs.length > 0) || (dynamicTabs && dynamicTabs.length > 0));

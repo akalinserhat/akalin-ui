@@ -5,7 +5,7 @@
 
 // 1. Base Pages & Layouts
 export { default as BasePage, type BasePageProps } from './pages/base/BasePage';
-export { default as BaseSystemPage, BaseSystemPageContext, useBaseSystemPage, type BaseSystemPageProps, type BaseSystemPageContextValue, type BaseSystemPageSearchField, type SystemSettingModule } from './pages/base/BaseSystemPage';
+export { default as BaseSystemPage, BaseSystemPageContext, useBaseSystemPage, type BaseSystemPageProps, type BaseSystemPageBaseProps, type BaseSystemPageContextValue, type BaseSystemPageSearchField, type BaseSystemPageSearchQuery, type BaseSystemPageSearchConfig, type SystemSettingModule } from './pages/base/BaseSystemPage';
 export { default as BaseListPage, type BaseListPageProps } from './pages/base/BaseListPage';
 export { default as BaseCardPage, type BaseCardPageProps, type BreadcrumbSubItem } from './pages/base/BaseCardPage';
 export { default as BaseFormPage, type BaseFormPageProps, type FormComponentProps } from './pages/base/BaseFormPage';
