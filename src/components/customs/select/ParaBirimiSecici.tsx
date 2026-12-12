@@ -4,7 +4,7 @@
  * Tanımlı para birimlerini (TRY, USD, EUR vb.) listeleyen ve seçim yaptıran açılır menü bileşeni.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { Coins } from 'lucide-react';
 import { BaseDropdownSecici } from '@akalin/ui';
@@ -34,6 +34,8 @@ export const ParaBirimiSecici: React.FC<ParaBirimiSeciciProps> = ({
 }) => {
     const [paraBirimleri, setParaBirimleri] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
 
     useEffect(() => {
         let isMounted = true;
@@ -44,13 +46,6 @@ export const ParaBirimiSecici: React.FC<ParaBirimiSeciciProps> = ({
                 const active = data.filter((p: any) => p.aktifMi !== false);
                 if (isMounted) {
                     setParaBirimleri(active);
-                    // Eğer selectDefault aktifse ve henüz bir değer seçilmemişse varsayılan para birimini otomatik seç
-                    if (selectDefault && (value === undefined || value === null || value === '') && onChange) {
-                        const defaultCurrency = active.find((p: any) => p.varsayilanMi) || active[0];
-                        if (defaultCurrency) {
-                            onChange(defaultCurrency.id, defaultCurrency);
-                        }
-                    }
                 }
             } catch (error) {
                 console.error("Para birimleri yüklenirken hata oluştu:", error);
@@ -63,7 +58,22 @@ export const ParaBirimiSecici: React.FC<ParaBirimiSeciciProps> = ({
 
         fetchParaBirimleri();
         return () => { isMounted = false; };
-    }, [selectDefault, value, onChange]);
+    }, []);
+
+    useEffect(() => {
+        // Eğer selectDefault aktifse ve henüz bir değer seçilmemişse varsayılan para birimini otomatik seç
+        if (
+            selectDefault &&
+            paraBirimleri.length > 0 &&
+            (value === undefined || value === null || value === '') &&
+            onChangeRef.current
+        ) {
+            const defaultCurrency = paraBirimleri.find((p: any) => p.varsayilanMi) || paraBirimleri[0];
+            if (defaultCurrency) {
+                onChangeRef.current(defaultCurrency.id, defaultCurrency);
+            }
+        }
+    }, [selectDefault, value, paraBirimleri]);
 
     const options = paraBirimleri.map(p => ({
         id: p.id,

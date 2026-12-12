@@ -10,7 +10,7 @@
  * - Dinamik modül kayıtlarını ve özel render fonksiyonlarını (renderModuleContent / module.component) destekler.
  */
 
-import React, { useState, useEffect, useRef, useMemo, useCallback, useContext } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useContext } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Sliders, AlertCircle, RefreshCw } from 'lucide-react';
 import { createSingletonContext } from '../../utils/createSingletonContext';
@@ -22,6 +22,8 @@ import SistemKart from '../../components/card/SistemKart';
 import TabLayout, { BaseTabItem } from '../../components/tab/TabLayout';
 import ActionMenu, { ActionMenuItem } from '../../components/menu/ActionMenu';
 import { updateDocumentTitle } from '../../utils/domUtils';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export { type BaseTabItem, type ActionMenuItem };
 
@@ -328,6 +330,8 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
     });
   }, []);
   const hasChildHeader = childHeaderIds.size > 0;
+  const hasChildHeaderRef = useRef(hasChildHeader);
+  hasChildHeaderRef.current = hasChildHeader;
   
   const canShowAddButton = Boolean(onAdd && !hideAddButton);
   const effectiveAddButtonTitle = addButtonTitle || t('auto_yeni_ekle', 'Yeni Ekle');
@@ -339,6 +343,8 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
   const effectiveSearchFields = searchConfig?.fields || searchableFields;
   const onFilterChangeRef = useRef(searchConfig?.onFilterChange);
   onFilterChangeRef.current = searchConfig?.onFilterChange;
+  const onSearchChangeRef = useRef(onSearchChange);
+  onSearchChangeRef.current = onSearchChange;
 
   // Türkçe duyarlı genel arama filtreleyici yardımcı fonksiyon
   const filterItems = useCallback(<T,>(items: T[], getSearchableFields: (item: T) => (string | undefined | null)[]): T[] => {
@@ -376,8 +382,8 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
         setInternalSearchTerm(val);
         setSearchType(resolvedSearchType);
         setActiveFilters(filterTypes);
-        if (onSearchChange) {
-          onSearchChange(val, resolvedSearchType);
+        if (onSearchChangeRef.current) {
+          onSearchChangeRef.current(val, resolvedSearchType);
         }
         if (onFilterChangeRef.current) {
           onFilterChangeRef.current({
@@ -402,7 +408,9 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
 
     return () => {
       window.removeEventListener('global-search', handleGlobalSearch);
-      window.dispatchEvent(new CustomEvent('register-search-fields', { detail: [] }));
+      if (!hasChildHeaderRef.current) {
+        window.dispatchEvent(new CustomEvent('register-search-fields', { detail: [] }));
+      }
     };
   }, [searchPlaceholder, searchableFieldsJson, shouldSkipSearchRegistration]);
 
@@ -496,48 +504,70 @@ const BaseSystemPage: React.FC<BaseSystemPageProps> = ({
     }
   }, [systemScrollStorageKey]);
 
-  // Header senkronizasyonu
+  // Header senkronizasyonu (children/renderContent/onBack referans değişimlerinin sonsuz döngüye girmesini önler)
+  const hasActiveModule = Boolean(activeModule);
+  const activeModuleId = activeModule?.id || null;
+  const hasChildrenProp = Boolean(children);
+  const hasRenderContentProp = Boolean(renderContent);
+  const hasOnBackProp = Boolean(onBack);
+  const shouldShowHeader = Boolean(
+    (headerSync || showBackButton) &&
+    showBackButton !== false &&
+    (hasActiveModule || hasChildrenProp || hasRenderContentProp || Boolean(backRoute) || hasOnBackProp)
+  );
+
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+
+  useIsomorphicLayoutEffect(() => {
+    if (!shouldShowHeader || !parentRegisterChildHeader) {
+      return;
+    }
+    const id = headerIdRef.current;
+    parentRegisterChildHeader(id, true);
+    return () => {
+      parentRegisterChildHeader(id, false);
+    };
+  }, [shouldShowHeader, parentRegisterChildHeader]);
+
   useEffect(() => {
-    const shouldShow = (headerSync || showBackButton) && showBackButton !== false && (activeModule || children || renderContent || Boolean(backRoute) || Boolean(onBack));
-    if (shouldShow && parentRegisterChildHeader) {
-      parentRegisterChildHeader(headerIdRef.current, true);
+    if (!shouldShowHeader || hasChildHeader || !setHeader) {
+      return;
     }
-    if (shouldShow && !hasChildHeader && setHeader) {
-      const currentModId = activeModule?.id || effectiveModuleId;
-      setHeader(
-        headerIdRef.current,
-        <BackButton 
-          onClick={() => {
-            if (currentModId) {
-              try {
-                sessionStorage.setItem(systemModuleStorageKey, currentModId);
-              } catch (err) {}
-            }
-            if (onBack) return onBack();
-            if (backRoute) return navigate(backRoute, { state: { selectedModuleId: currentModId } });
-            if (activeModule && baseRoute) {
-              return navigate(baseRoute, { state: { selectedModuleId: currentModId } });
-            }
-            if (window.history.state && window.history.state.idx > 0) {
-              navigate(-1);
-            } else if (baseRoute) {
-              navigate(baseRoute, { replace: true, state: { selectedModuleId: currentModId } });
-            }
-          }} 
-          title={backTitle || t('auto_geri_don', 'Geri Dön')} 
-        />
-      );
-    }
+    const id = headerIdRef.current;
+    const currentModId = activeModuleId || effectiveModuleId;
+    setHeader(
+      id,
+      <BackButton 
+        onClick={() => {
+          if (currentModId) {
+            try {
+              sessionStorage.setItem(systemModuleStorageKey, currentModId);
+            } catch (err) {}
+          }
+          if (onBackRef.current) return onBackRef.current();
+          if (backRoute) return navigateRef.current(backRoute, { state: { selectedModuleId: currentModId } });
+          if (hasActiveModule && baseRoute) {
+            return navigateRef.current(baseRoute, { state: { selectedModuleId: currentModId } });
+          }
+          if (window.history.state && window.history.state.idx > 0) {
+            navigateRef.current(-1);
+          } else if (baseRoute) {
+            navigateRef.current(baseRoute, { replace: true, state: { selectedModuleId: currentModId } });
+          }
+        }} 
+        title={backTitle || t('auto_geri_don', 'Geri Dön')} 
+      />
+    );
 
     return () => {
-      if (shouldShow && parentRegisterChildHeader) {
-        parentRegisterChildHeader(headerIdRef.current, false);
-      }
       if (clearHeader) {
-        clearHeader(headerIdRef.current);
+        clearHeader(id);
       }
     };
-  }, [activeModule, effectiveModuleId, children, renderContent, baseRoute, backRoute, onBack, backTitle, showBackButton, headerSync, hasChildHeader, parentRegisterChildHeader, setHeader, clearHeader, navigate, systemModuleStorageKey, t]);
+  }, [shouldShowHeader, hasChildHeader, hasActiveModule, activeModuleId, effectiveModuleId, baseRoute, backRoute, backTitle, systemModuleStorageKey, setHeader, clearHeader, t]);
 
   const handleCardClick = (modId: string) => {
     try {
