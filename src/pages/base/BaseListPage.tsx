@@ -29,7 +29,7 @@ import axios from 'axios';
 import { toast } from 'react-hot-toast';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import DataTable from '../../components/grid/DataTable';
+import DataTable, { DataTableGroup } from '../../components/grid/DataTable';
 import AlertDialog from '../../components/dialog/AlertDialog';
 import ActionMenu, { ActionMenuItem } from '../../components/menu/ActionMenu';
 import { useInternalTableNavigation, useInternalTableAction } from '../../utils/tableUtils';
@@ -109,6 +109,17 @@ export interface BaseListPageProps<T = any> {
     hideHeader?: boolean;
     defaultSortField?: string;
     defaultSortOrder?: 'asc' | 'desc';
+    /** Satırları gruplamak için grup anahtarı (ve isteğe bağlı meta verisi) döndürür */
+    groupBy?: (item: T) => { key: string; meta?: any } | string;
+    /** Gruplar arası sıralama karşılaştırıcısı */
+    groupSortCompare?: (a: DataTableGroup<T>, b: DataTableGroup<T>) => number;
+    /** Grup başlık satırı içeriğini özel olarak render eder */
+    renderGroupHeader?: (
+        group: DataTableGroup<T>,
+        controls: { isExpanded: boolean; toggle: () => void }
+    ) => React.ReactNode;
+    /** Gruplar varsayılan olarak açık mı gelsin? (Varsayılan: true) */
+    defaultGroupsExpanded?: boolean;
 }
 
 const normalizeListResponse = <T,>(res: any): { data: T[]; totalCount?: number } => {
@@ -207,6 +218,10 @@ const BaseListPage = <T extends any = any>({
     hideHeader = false,
     defaultSortField,
     defaultSortOrder = 'desc',
+    groupBy,
+    groupSortCompare,
+    renderGroupHeader,
+    defaultGroupsExpanded = true,
 }: BaseListPageProps<T>) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -1313,6 +1328,10 @@ const BaseListPage = <T extends any = any>({
                         stickyActionColumn={stickyActionColumn}
                         defaultSortField={defaultSortField}
                         defaultSortOrder={defaultSortOrder}
+                        groupBy={groupBy}
+                        groupSortCompare={groupSortCompare}
+                        renderGroupHeader={renderGroupHeader}
+                        defaultGroupsExpanded={defaultGroupsExpanded}
                     />
                 )}
             </div>

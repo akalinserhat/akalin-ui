@@ -123,7 +123,7 @@ export { default as BulutDepolamaCard, type BulutDepolamaCardProps, type BulutDe
 export { default as MigrationFieldCard, default as MigrationOptionCard, type MigrationFieldCardProps, type MigrationOptionCardProps } from './components/card/MigrationFieldCard';
 
 // 4. Tables, Grids, Lists, Tabs, Menus & Tree Views
-export { default as DataTable, type DataTableProps, type Column, type Column as DataTableColumn, type FetchDataArgs } from './components/grid/DataTable';
+export { default as DataTable, type DataTableProps, type DataTableGroup, type Column, type Column as DataTableColumn, type FetchDataArgs } from './components/grid/DataTable';
 export { default as SpreadsheetGrid, type SpreadsheetGridProps, type SpreadsheetSettingsColumnPosition, type SpreadsheetExpandedRowHelpers } from './components/grid/spreadsheet/SpreadsheetGrid';
 export { default as CardList, type CardListProps } from './components/list/CardList';
 export { default as TabLayout, type TabLayoutProps, type BaseTabItem } from './components/tab/TabLayout';

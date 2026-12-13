@@ -37,6 +37,12 @@ export interface FetchDataArgs {
   aramaData: any;
 }
 
+export interface DataTableGroup<T = any> {
+  key: string;
+  items: T[];
+  meta?: any;
+}
+
 export interface DataTableProps<T> {
   columns?: Column<T>[];
   fetchData?: (args: FetchDataArgs) => Promise<{ data?: T[]; items?: T[]; veriler?: T[]; totalCount?: number; total?: number; toplam?: number } | T[]>;
@@ -73,6 +79,17 @@ export interface DataTableProps<T> {
   expandedRowIds?: (string | number)[];
   onExpandedRowsChange?: (expandedIds: (string | number)[]) => void;
   treeColumnId?: string;
+  /** Satırları gruplamak için grup anahtarı (ve isteğe bağlı meta verisi) döndürür */
+  groupBy?: (item: T) => { key: string; meta?: any } | string;
+  /** Gruplar arası sıralama karşılaştırıcısı */
+  groupSortCompare?: (a: DataTableGroup<T>, b: DataTableGroup<T>) => number;
+  /** Grup başlık satırı içeriğini özel olarak render eder */
+  renderGroupHeader?: (
+    group: DataTableGroup<T>,
+    controls: { isExpanded: boolean; toggle: () => void }
+  ) => React.ReactNode;
+  /** Gruplar varsayılan olarak açık mı gelsin? (Varsayılan: true) */
+  defaultGroupsExpanded?: boolean;
   /** Tablo kapsayıcısı için minimum yükseklik (ör. 240 veya '240px') */
   minHeight?: number | string;
   /** Tablo kapsayıcısı için maksimum yükseklik (ör. 500 veya '500px'); aşıldığında tablo içinde scroll oluşur */
@@ -123,6 +140,10 @@ const DataTable = <T extends Record<string, any>>({
   expandedRowIds: propExpandedRowIds,
   onExpandedRowsChange,
   treeColumnId,
+  groupBy,
+  groupSortCompare,
+  renderGroupHeader,
+  defaultGroupsExpanded = true,
   minHeight,
   maxHeight
 }: DataTableProps<T>) => {
@@ -929,18 +950,110 @@ const DataTable = <T extends Record<string, any>>({
     return result;
   }, [enableTreeView, displayData, childrenField, expandedSet, keyExtractor]);
 
+  // ─── ROW GROUPING (SATIR GRUPLAMA) MİMARİSİ ─────────────────────────────
+  const [toggledGroupKeys, setToggledGroupKeys] = useState<Set<string>>(() => new Set());
+
+  const isGroupExpanded = useCallback((groupKey: string) => {
+    const isToggled = toggledGroupKeys.has(groupKey);
+    return defaultGroupsExpanded ? !isToggled : isToggled;
+  }, [toggledGroupKeys, defaultGroupsExpanded]);
+
+  const toggleGroupExpand = useCallback((groupKey: string) => {
+    setToggledGroupKeys(prev => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) {
+        next.delete(groupKey);
+      } else {
+        next.add(groupKey);
+      }
+      return next;
+    });
+  }, []);
+
+  interface GroupedSection<ItemType> {
+    group: DataTableGroup<ItemType>;
+    rows: FlatTreeItem<ItemType>[];
+    isExpanded: boolean;
+  }
+
+  const groupedSections: GroupedSection<T>[] | null = useMemo(() => {
+    if (!groupBy || enableTreeView) return null;
+
+    const groupMap = new Map<string, DataTableGroup<T>>();
+    for (const item of displayData) {
+      const resolved = groupBy(item);
+      const key = typeof resolved === 'string' ? resolved : resolved.key;
+      const meta = typeof resolved === 'string' ? undefined : resolved.meta;
+      let existing = groupMap.get(key);
+      if (!existing) {
+        existing = { key, items: [], meta };
+        groupMap.set(key, existing);
+      }
+      existing.items.push(item);
+    }
+
+    const groups = Array.from(groupMap.values());
+    if (groupSortCompare) {
+      groups.sort(groupSortCompare);
+    }
+
+    let flatCounter = 0;
+    const seen = new Set<string | number>();
+
+    return groups.map(group => {
+      const expanded = isGroupExpanded(group.key);
+      const rows: FlatTreeItem<T>[] = group.items.map((item, localIdx) => {
+        const idx = expanded ? flatCounter++ : -1;
+        const rawKey = keyExtractor(item);
+        let rKey: string | number = rawKey !== undefined && rawKey !== null && rawKey !== '' ? rawKey : `${group.key}_${localIdx}`;
+        if (seen.has(rKey)) {
+          rKey = `${rKey}_${group.key}_${localIdx}`;
+        }
+        seen.add(rKey);
+        return {
+          item,
+          flatIndex: idx,
+          depth: 0,
+          hasChildren: false,
+          isExpanded: false,
+          rowKey: rKey
+        };
+      });
+      return { group, rows, isExpanded: expanded };
+    });
+  }, [groupBy, enableTreeView, displayData, groupSortCompare, isGroupExpanded, keyExtractor]);
+
+  const visualOrderedData = useMemo(() => {
+    if (!groupedSections) return sortedData;
+    const flat: T[] = [];
+    for (const section of groupedSections) {
+      if (section.isExpanded) {
+        for (const row of section.rows) {
+          flat.push(row.item);
+        }
+      }
+    }
+    return flat;
+  }, [groupedSections, sortedData]);
+
   const onDataChangeRef = useRef(onDataChange);
   useEffect(() => {
     onDataChangeRef.current = onDataChange;
   }, [onDataChange]);
 
-  const prevSortedDataRef = useRef<T[] | undefined>(undefined);
+  const prevEmittedDataRef = useRef<T[] | undefined>(undefined);
   useEffect(() => {
-    if (onDataChangeRef.current && sortedData !== prevSortedDataRef.current) {
-      prevSortedDataRef.current = sortedData;
-      onDataChangeRef.current(sortedData);
+    if (!onDataChangeRef.current) return;
+    const prev = prevEmittedDataRef.current;
+    const isSame =
+      prev !== undefined &&
+      prev.length === visualOrderedData.length &&
+      prev.every((item, i) => item === visualOrderedData[i]);
+    if (!isSame) {
+      prevEmittedDataRef.current = visualOrderedData;
+      onDataChangeRef.current(visualOrderedData);
     }
-  }, [sortedData]);
+  }, [visualOrderedData]);
 
   const handleSort = (column: Column<T>, e: React.MouseEvent) => {
     if (justResizedRef.current) return;
@@ -1159,6 +1272,333 @@ const DataTable = <T extends Record<string, any>>({
         }
       : undefined;
 
+  const totalVisibleGroupedRows = groupedSections
+    ? groupedSections.reduce((sum, s) => sum + (s.isExpanded ? s.rows.length : 0), 0)
+    : 0;
+
+  const renderMobileRow = (rowInfo: FlatTreeItem<T>, index: number, totalRows: number) => {
+    const { item, depth, hasChildren, isExpanded, rowKey } = rowInfo;
+    const isFirst = index === 0;
+    const isLast = index === totalRows - 1;
+    return (
+      <div
+        key={rowKey}
+        onClick={(e) => {
+          if (onRowClick) onRowClick(item, e);
+        }}
+        onDoubleClick={(e) => onRowDoubleClick && onRowDoubleClick(item, e)}
+        className={`table-row-hover ${rowClassName(item, index)}`}
+        draggable={enableRowReorder}
+        onDragStart={enableRowReorder ? (e) => handleRowDragStart(e, index) : undefined}
+        onDragOver={enableRowReorder ? (e) => handleRowDragOver(e, index) : undefined}
+        onDrop={enableRowReorder ? (e) => handleRowDrop(e, index) : undefined}
+        onDragEnd={enableRowReorder ? handleRowDragEnd : undefined}
+        style={{
+          background: 'var(--bg-secondary)',
+          borderRadius: '12px',
+          border: '1px solid var(--glass-border)',
+          borderLeft: depth > 0 ? '4px solid var(--accent-primary)' : '1px solid var(--glass-border)',
+          marginLeft: depth > 0 ? `${Math.min(depth * 16, 48)}px` : undefined,
+          overflow: 'hidden',
+          opacity: draggedRowIndex === index ? 0.35 : 1,
+          boxShadow: dragOverRowIndex === index ? '0 0 0 2px var(--accent-primary)' : undefined,
+          position: 'relative'
+        }}
+      >
+        {enableTreeView && hasChildren && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              padding: '6px 12px',
+              background: 'rgba(0,0,0,0.02)',
+              borderBottom: '1px solid var(--glass-border)'
+            }}
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleRowExpand(rowKey);
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '3px 8px',
+                borderRadius: '6px',
+                border: '1px solid var(--glass-border)',
+                background: 'var(--bg-primary)',
+                fontSize: '11px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                color: 'var(--text-secondary)'
+              }}
+            >
+              {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              <span>{isExpanded ? t('auto_daralt', 'Daralt') : t('auto_genislet', 'Genişlet')}</span>
+            </button>
+          </div>
+        )}
+        {enableRowReorder && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '6px 10px',
+              background: 'rgba(0,0,0,0.03)',
+              borderBottom: '1px solid var(--glass-border)'
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <GripVertical size={14} style={{ color: 'var(--text-tertiary)', cursor: 'grab' }} />
+              {showRowIndex && (
+                <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--accent-primary)' }}>
+                  #{index + 1}
+                </span>
+              )}
+            </div>
+            {showRowOrderButtons && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <button
+                  type="button"
+                  disabled={isFirst}
+                  onClick={(e) => handleMoveRow(index, 'up', e)}
+                  style={{ border: 'none', background: 'transparent', padding: '2px', opacity: isFirst ? 0.3 : 0.8, cursor: isFirst ? 'not-allowed' : 'pointer' }}
+                >
+                  <ArrowUp size={13} />
+                </button>
+                <button
+                  type="button"
+                  disabled={isLast}
+                  onClick={(e) => handleMoveRow(index, 'down', e)}
+                  style={{ border: 'none', background: 'transparent', padding: '2px', opacity: isLast ? 0.3 : 0.8, cursor: isLast ? 'not-allowed' : 'pointer' }}
+                >
+                  <ArrowDown size={13} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {mobileCardRender && mobileCardRender(item, index, mergedTableActions)}
+      </div>
+    );
+  };
+
+  const renderDesktopRow = (rowInfo: FlatTreeItem<T>, index: number, totalRows: number, isGroupedChild = false) => {
+    const { item, depth, hasChildren, isExpanded, rowKey } = rowInfo;
+    const isFirst = index === 0;
+    const isLast = index === totalRows - 1;
+    const isBeingDragged = draggedRowIndex === index;
+    const isDragOver = dragOverRowIndex === index;
+
+    return (
+      <tr
+        key={rowKey}
+        style={{
+          opacity: isBeingDragged ? 0.35 : 1,
+          background: isDragOver
+            ? 'var(--accent-light)'
+            : (depth > 0 ? 'var(--surface-ground)' : undefined),
+          boxShadow: isDragOver
+            ? (draggedRowIndex !== null && draggedRowIndex < index ? 'inset 0 -2px 0 var(--accent-primary)' : 'inset 0 2px 0 var(--accent-primary)')
+            : undefined,
+          transition: 'background 0.15s, opacity 0.15s, boxShadow 0.15s'
+        }}
+        className={`table-row-hover${isGroupedChild ? ' data-table-grouped-child-row' : ''} ${rowClassName(item, index)}`}
+        onClick={(e) => onRowClick && onRowClick(item, e)}
+        onDoubleClick={(e) => onRowDoubleClick && onRowDoubleClick(item, e)}
+        draggable={enableRowReorder}
+        onDragStart={enableRowReorder ? (e) => handleRowDragStart(e, index) : undefined}
+        onDragOver={enableRowReorder ? (e) => handleRowDragOver(e, index) : undefined}
+        onDrop={enableRowReorder ? (e) => handleRowDrop(e, index) : undefined}
+        onDragEnd={enableRowReorder ? handleRowDragEnd : undefined}
+      >
+        {enableRowReorder && (
+          <td
+            style={{
+              width: reorderColWidth,
+              minWidth: reorderColWidth,
+              padding: '6px 4px',
+              textAlign: 'center',
+              verticalAlign: 'middle'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+              <div
+                draggable={true}
+                onDragStart={(e) => handleRowDragStart(e, index)}
+                style={{
+                  cursor: 'grab',
+                  color: 'var(--text-tertiary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: '2px',
+                  borderRadius: '4px'
+                }}
+                title={t('satir_sirala_surukle_ipucu', 'Sürükleyip bırakarak satır sırasını değiştirin')}
+              >
+                <GripVertical size={16} />
+              </div>
+              {showRowIndex && (
+                <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--accent-primary)', minWidth: '20px' }}>
+                  #{index + 1}
+                </span>
+              )}
+              {showRowOrderButtons && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+                  <button
+                    type="button"
+                    disabled={isFirst}
+                    onClick={(e) => handleMoveRow(index, 'up', e)}
+                    title={t('yukari_tasi', 'Yukarı Taşı')}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      padding: '2px',
+                      cursor: isFirst ? 'not-allowed' : 'pointer',
+                      opacity: isFirst ? 0.25 : 0.8,
+                      color: 'var(--text-secondary)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      borderRadius: '3px'
+                    }}
+                  >
+                    <ArrowUp size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isLast}
+                    onClick={(e) => handleMoveRow(index, 'down', e)}
+                    title={t('asagi_tasi', 'Aşağı Taşı')}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      padding: '2px',
+                      cursor: isLast ? 'not-allowed' : 'pointer',
+                      opacity: isLast ? 0.25 : 0.8,
+                      color: 'var(--text-secondary)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      borderRadius: '3px'
+                    }}
+                  >
+                    <ArrowDown size={13} />
+                  </button>
+                </div>
+              )}
+            </div>
+          </td>
+        )}
+        {activeColumns.map(({ col, id }, idx) => {
+          const colId = id || col.id || col.accessor || idx.toString();
+          const isActionCol = col.id === 'actions' || col.id === 'action' || col.accessor === 'actions' || col.id === 'islemler' || col.id === 'islem' || col.accessor === 'islemler' || col.accessor === 'islem';
+          const isTreeCol = enableTreeView && (colId === effectiveTreeColId);
+          const shouldStick = stickyActionColumn && isActionCol;
+          const resizedWidth = enableColumnResize ? columnWidths[colId] : undefined;
+          const cellValue = col.render
+            ? col.render(item, index, mergedTableActions)
+            : col.type === 'currency'
+              ? <TutarView value={item[col.accessor || '']} paraBirimi={col.currencySymbol || item[col.currencyField || 'paraBirimi'] || 'TRY'} />
+              : item[col.accessor || ''];
+          const tooltipText = typeof cellValue === 'string' ? cellValue : undefined;
+
+          return (
+            <td
+              key={colId}
+              title={tooltipText}
+              className={shouldStick ? 'data-table-sticky-cell' : undefined}
+              style={{
+                padding: isActionCol ? '8px 12px' : '12px 16px',
+                textAlign: isActionCol ? 'right' : (col.align || 'left'),
+                verticalAlign: 'middle',
+                whiteSpace: 'nowrap',
+                fontSize: '13.5px',
+                position: shouldStick ? 'sticky' : undefined,
+                right: shouldStick ? 0 : undefined,
+                boxShadow: shouldStick ? '-4px 0 10px rgba(0,0,0,0.04)' : undefined,
+                zIndex: shouldStick ? 2 : undefined,
+                ...col.cellStyle,
+                width: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.width || col.width),
+                minWidth: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.minWidth || col.minWidth || (col.width && typeof col.width === 'string' && !col.width.includes('%') ? col.width : undefined) || (isActionCol ? '60px' : undefined)),
+                maxWidth: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.maxWidth || col.maxWidth),
+                ...(resizedWidth !== undefined ? { overflow: 'hidden', textOverflow: 'ellipsis' } : {})
+              }}
+            >
+              {isTreeCol ? (
+                <div style={{ display: 'inline-flex', alignItems: 'center', minWidth: 0, paddingLeft: `${depth * 24}px` }}>
+                  {depth > 0 && (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '16px',
+                        marginRight: '6px',
+                        color: 'var(--text-tertiary)',
+                        fontFamily: 'monospace',
+                        fontSize: '13px',
+                        userSelect: 'none'
+                      }}
+                    >
+                      ↳
+                    </span>
+                  )}
+                  {hasChildren ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleRowExpand(rowKey);
+                      }}
+                      aria-label={isExpanded ? 'Daralt' : 'Genişlet'}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '22px',
+                        height: '22px',
+                        marginRight: '8px',
+                        border: '1px solid var(--glass-border)',
+                        borderRadius: '5px',
+                        background: 'var(--bg-secondary)',
+                        color: 'var(--text-secondary)',
+                        cursor: 'pointer',
+                        padding: 0,
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
+                        transition: 'all 0.15s ease'
+                      }}
+                      className="tree-expand-btn"
+                    >
+                      {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    </button>
+                  ) : (
+                    enableTreeView && (
+                      <span style={{ display: 'inline-block', width: '22px', marginRight: '8px' }} />
+                    )
+                  )}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    {cellValue}
+                  </div>
+                </div>
+              ) : isActionCol ? (
+                <div className="table-action-cell-container">
+                  {cellValue}
+                </div>
+              ) : (
+                cellValue
+              )}
+            </td>
+          );
+        })}
+      </tr>
+    );
+  };
+
   return (
     <div
       ref={containerRef}
@@ -1194,117 +1634,46 @@ const DataTable = <T extends Record<string, any>>({
             </div>
           ) : (
             <>
-              {flattenedRows.map((rowInfo, index) => {
-                const { item, depth, hasChildren, isExpanded, rowKey } = rowInfo;
-                const isFirst = index === 0;
-                const isLast = index === flattenedRows.length - 1;
-                return (
-                  <div
-                    key={rowKey}
-                    onClick={(e) => {
-                      if (onRowClick) onRowClick(item, e);
-                    }}
-                    onDoubleClick={(e) => onRowDoubleClick && onRowDoubleClick(item, e)}
-                    className={`table-row-hover ${rowClassName(item, index)}`}
-                    draggable={enableRowReorder}
-                    onDragStart={enableRowReorder ? (e) => handleRowDragStart(e, index) : undefined}
-                    onDragOver={enableRowReorder ? (e) => handleRowDragOver(e, index) : undefined}
-                    onDrop={enableRowReorder ? (e) => handleRowDrop(e, index) : undefined}
-                    onDragEnd={enableRowReorder ? handleRowDragEnd : undefined}
-                    style={{
-                      background: 'var(--bg-secondary)',
-                      borderRadius: '12px',
-                      border: '1px solid var(--glass-border)',
-                      borderLeft: depth > 0 ? '4px solid var(--accent-primary)' : '1px solid var(--glass-border)',
-                      marginLeft: depth > 0 ? `${Math.min(depth * 16, 48)}px` : undefined,
-                      overflow: 'hidden',
-                      opacity: draggedRowIndex === index ? 0.35 : 1,
-                      boxShadow: dragOverRowIndex === index ? '0 0 0 2px var(--accent-primary)' : undefined,
-                      position: 'relative'
-                    }}
-                  >
-                    {enableTreeView && hasChildren && (
+              {groupedSections ? (
+                groupedSections.map((section) => {
+                  const toggle = () => toggleGroupExpand(section.group.key);
+                  return (
+                    <div key={`mobile-group-${section.group.key}`} className="data-table-mobile-group">
                       <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'flex-end',
-                          padding: '6px 12px',
-                          background: 'rgba(0,0,0,0.02)',
-                          borderBottom: '1px solid var(--glass-border)'
-                        }}
+                        className={`data-table-mobile-group-header ${section.isExpanded ? 'is-expanded' : 'is-collapsed'}`}
+                        onClick={toggle}
                       >
                         <button
                           type="button"
+                          className="data-table-group-chevron"
                           onClick={(e) => {
                             e.stopPropagation();
-                            toggleRowExpand(rowKey);
+                            toggle();
                           }}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            border: '1px solid var(--glass-border)',
-                            background: 'var(--bg-primary)',
-                            fontSize: '11px',
-                            fontWeight: '600',
-                            cursor: 'pointer',
-                            color: 'var(--text-secondary)'
-                          }}
+                          aria-label={section.isExpanded ? t('auto_daralt', 'Daralt') : t('auto_genislet', 'Genişlet')}
+                          aria-expanded={section.isExpanded}
                         >
-                          {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                          <span>{isExpanded ? t('auto_daralt', 'Daralt') : t('auto_genislet', 'Genişlet')}</span>
+                          {section.isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
                         </button>
+                        <div className="data-table-group-content">
+                          {renderGroupHeader
+                            ? renderGroupHeader(section.group, { isExpanded: section.isExpanded, toggle })
+                            : <span>{section.group.key} ({section.group.items.length})</span>}
+                        </div>
                       </div>
-                    )}
-                    {enableRowReorder && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          padding: '6px 10px',
-                          background: 'rgba(0,0,0,0.03)',
-                          borderBottom: '1px solid var(--glass-border)'
-                        }}
-                        onClick={e => e.stopPropagation()}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <GripVertical size={14} style={{ color: 'var(--text-tertiary)', cursor: 'grab' }} />
-                          {showRowIndex && (
-                            <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--accent-primary)' }}>
-                              #{index + 1}
-                            </span>
+                      {section.isExpanded && (
+                        <div className="data-table-mobile-group-items">
+                          {section.rows.map((rowInfo) =>
+                            renderMobileRow(rowInfo, rowInfo.flatIndex, totalVisibleGroupedRows)
                           )}
                         </div>
-                        {showRowOrderButtons && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <button
-                              type="button"
-                              disabled={isFirst}
-                              onClick={(e) => handleMoveRow(index, 'up', e)}
-                              style={{ border: 'none', background: 'transparent', padding: '2px', opacity: isFirst ? 0.3 : 0.8, cursor: isFirst ? 'not-allowed' : 'pointer' }}
-                            >
-                              <ArrowUp size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isLast}
-                              onClick={(e) => handleMoveRow(index, 'down', e)}
-                              style={{ border: 'none', background: 'transparent', padding: '2px', opacity: isLast ? 0.3 : 0.8, cursor: isLast ? 'not-allowed' : 'pointer' }}
-                            >
-                              <ArrowDown size={13} />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    {mobileCardRender(item, index, mergedTableActions)}
-                  </div>
-                );
-              })}
+                      )}
+                    </div>
+                  );
+                })
+              ) : (
+                flattenedRows.map((rowInfo, index) => renderMobileRow(rowInfo, index, flattenedRows.length))
+              )}
               {renderSentinel()}
             </>
           )}
@@ -1323,7 +1692,7 @@ const DataTable = <T extends Record<string, any>>({
           style={{ display: 'flex', flexDirection: 'column', overflow: 'auto', width: '100%', flex: 1, minHeight: 0, borderRadius: 'inherit' }}
         >
           <table 
-            className="premium-table" 
+            className={`premium-table${groupedSections ? ' data-table-grouped' : ''}`} 
             style={{ 
               width: '100%', 
               borderCollapse: 'separate', 
@@ -1510,217 +1879,47 @@ const DataTable = <T extends Record<string, any>>({
             </thead>
             <tbody>
               {!(loading && page === 1) && displayData.length > 0 && (
-                flattenedRows.map((rowInfo, index) => {
-                  const { item, depth, hasChildren, isExpanded, rowKey } = rowInfo;
-                  const isFirst = index === 0;
-                  const isLast = index === flattenedRows.length - 1;
-                  const isBeingDragged = draggedRowIndex === index;
-                  const isDragOver = dragOverRowIndex === index;
-
-                  return (
-                    <tr
-                      key={rowKey}
-                      style={{
-                        opacity: isBeingDragged ? 0.35 : 1,
-                        background: isDragOver
-                          ? 'var(--accent-light)'
-                          : (depth > 0 ? 'var(--surface-ground)' : undefined),
-                        boxShadow: isDragOver
-                          ? (draggedRowIndex !== null && draggedRowIndex < index ? 'inset 0 -2px 0 var(--accent-primary)' : 'inset 0 2px 0 var(--accent-primary)')
-                          : undefined,
-                        transition: 'background 0.15s, opacity 0.15s, boxShadow 0.15s'
-                      }}
-                      className={`table-row-hover ${rowClassName(item, index)}`}
-                      onClick={(e) => onRowClick && onRowClick(item, e)}
-                      onDoubleClick={(e) => onRowDoubleClick && onRowDoubleClick(item, e)}
-                      draggable={enableRowReorder}
-                      onDragStart={enableRowReorder ? (e) => handleRowDragStart(e, index) : undefined}
-                      onDragOver={enableRowReorder ? (e) => handleRowDragOver(e, index) : undefined}
-                      onDrop={enableRowReorder ? (e) => handleRowDrop(e, index) : undefined}
-                      onDragEnd={enableRowReorder ? handleRowDragEnd : undefined}
-                    >
-                      {enableRowReorder && (
-                        <td
-                          style={{
-                            width: reorderColWidth,
-                            minWidth: reorderColWidth,
-                            padding: '6px 4px',
-                            textAlign: 'center',
-                            verticalAlign: 'middle'
-                          }}
-                          onClick={(e) => e.stopPropagation()}
+                groupedSections ? (
+                  groupedSections.map((section) => {
+                    const toggle = () => toggleGroupExpand(section.group.key);
+                    return (
+                      <React.Fragment key={`group-${section.group.key}`}>
+                        <tr
+                          className={`data-table-group-row ${section.isExpanded ? 'is-expanded' : 'is-collapsed'}`}
+                          onClick={toggle}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-                            <div
-                              draggable={true}
-                              onDragStart={(e) => handleRowDragStart(e, index)}
-                              style={{
-                                cursor: 'grab',
-                                color: 'var(--text-tertiary)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                padding: '2px',
-                                borderRadius: '4px'
-                              }}
-                              title={t('satir_sirala_surukle_ipucu', 'Sürükleyip bırakarak satır sırasını değiştirin')}
-                            >
-                              <GripVertical size={16} />
-                            </div>
-                            {showRowIndex && (
-                              <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--accent-primary)', minWidth: '20px' }}>
-                                #{index + 1}
-                              </span>
-                            )}
-                            {showRowOrderButtons && (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-                                <button
-                                  type="button"
-                                  disabled={isFirst}
-                                  onClick={(e) => handleMoveRow(index, 'up', e)}
-                                  title={t('yukari_tasi', 'Yukarı Taşı')}
-                                  style={{
-                                    border: 'none',
-                                    background: 'transparent',
-                                    padding: '2px',
-                                    cursor: isFirst ? 'not-allowed' : 'pointer',
-                                    opacity: isFirst ? 0.25 : 0.8,
-                                    color: 'var(--text-secondary)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    borderRadius: '3px'
-                                  }}
-                                >
-                                  <ArrowUp size={13} />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isLast}
-                                  onClick={(e) => handleMoveRow(index, 'down', e)}
-                                  title={t('asagi_tasi', 'Aşağı Taşı')}
-                                  style={{
-                                    border: 'none',
-                                    background: 'transparent',
-                                    padding: '2px',
-                                    cursor: isLast ? 'not-allowed' : 'pointer',
-                                    opacity: isLast ? 0.25 : 0.8,
-                                    color: 'var(--text-secondary)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    borderRadius: '3px'
-                                  }}
-                                >
-                                  <ArrowDown size={13} />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                      )}
-                      {activeColumns.map(({ col, id }, idx) => {
-                        const colId = id || col.id || col.accessor || idx.toString();
-                        const isActionCol = col.id === 'actions' || col.id === 'action' || col.accessor === 'actions' || col.id === 'islemler' || col.id === 'islem' || col.accessor === 'islemler' || col.accessor === 'islem';
-                        const isTreeCol = enableTreeView && (colId === effectiveTreeColId);
-                        const shouldStick = stickyActionColumn && isActionCol;
-                        const resizedWidth = enableColumnResize ? columnWidths[colId] : undefined;
-                        const cellValue = col.render
-                          ? col.render(item, index, mergedTableActions)
-                          : col.type === 'currency'
-                            ? <TutarView value={item[col.accessor || '']} paraBirimi={col.currencySymbol || item[col.currencyField || 'paraBirimi'] || 'TRY'} />
-                            : item[col.accessor || ''];
-                        const tooltipText = typeof cellValue === 'string' ? cellValue : undefined;
-
-                      return (
-                        <td
-                          key={colId}
-                          title={tooltipText}
-                          className={shouldStick ? 'data-table-sticky-cell' : undefined}
-                          style={{
-                            padding: isActionCol ? '8px 12px' : '12px 16px',
-                            textAlign: isActionCol ? 'right' : (col.align || 'left'),
-                            verticalAlign: 'middle',
-                            whiteSpace: 'nowrap',
-                            fontSize: '13.5px',
-                            position: shouldStick ? 'sticky' : undefined,
-                            right: shouldStick ? 0 : undefined,
-                            boxShadow: shouldStick ? '-4px 0 10px rgba(0,0,0,0.04)' : undefined,
-                            zIndex: shouldStick ? 2 : undefined,
-                            ...col.cellStyle,
-                            width: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.width || col.width),
-                            minWidth: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.minWidth || col.minWidth || (col.width && typeof col.width === 'string' && !col.width.includes('%') ? col.width : undefined) || (isActionCol ? '60px' : undefined)),
-                            maxWidth: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.maxWidth || col.maxWidth),
-                            ...(resizedWidth !== undefined ? { overflow: 'hidden', textOverflow: 'ellipsis' } : {})
-                          }}
-                        >
-                          {isTreeCol ? (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', minWidth: 0, paddingLeft: `${depth * 24}px` }}>
-                              {depth > 0 && (
-                                <span
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    width: '16px',
-                                    marginRight: '6px',
-                                    color: 'var(--text-tertiary)',
-                                    fontFamily: 'monospace',
-                                    fontSize: '13px',
-                                    userSelect: 'none'
-                                  }}
-                                >
-                                  ↳
-                                </span>
-                              )}
-                              {hasChildren ? (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    toggleRowExpand(rowKey);
-                                  }}
-                                  aria-label={isExpanded ? 'Daralt' : 'Genişlet'}
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    width: '22px',
-                                    height: '22px',
-                                    marginRight: '8px',
-                                    border: '1px solid var(--glass-border)',
-                                    borderRadius: '5px',
-                                    background: 'var(--bg-secondary)',
-                                    color: 'var(--text-secondary)',
-                                    cursor: 'pointer',
-                                    padding: 0,
-                                    boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
-                                    transition: 'all 0.15s ease'
-                                  }}
-                                  className="tree-expand-btn"
-                                >
-                                  {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                                </button>
-                              ) : (
-                                enableTreeView && (
-                                  <span style={{ display: 'inline-block', width: '22px', marginRight: '8px' }} />
-                                )
-                              )}
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                {cellValue}
+                          <td colSpan={totalColSpan} className="data-table-group-cell">
+                            <div className="data-table-group-header-inner">
+                              <button
+                                type="button"
+                                className="data-table-group-chevron"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggle();
+                                }}
+                                aria-label={section.isExpanded ? t('auto_daralt', 'Daralt') : t('auto_genislet', 'Genişlet')}
+                                aria-expanded={section.isExpanded}
+                              >
+                                {section.isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                              </button>
+                              <div className="data-table-group-content">
+                                {renderGroupHeader
+                                  ? renderGroupHeader(section.group, { isExpanded: section.isExpanded, toggle })
+                                  : <span>{section.group.key} ({section.group.items.length})</span>}
                               </div>
                             </div>
-                          ) : isActionCol ? (
-                            <div className="table-action-cell-container">
-                              {cellValue}
-                            </div>
-                          ) : (
-                            cellValue
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })
-            )}
+                          </td>
+                        </tr>
+                        {section.isExpanded && section.rows.map((rowInfo) =>
+                          renderDesktopRow(rowInfo, rowInfo.flatIndex, totalVisibleGroupedRows, true)
+                        )}
+                      </React.Fragment>
+                    );
+                  })
+                ) : (
+                  flattenedRows.map((rowInfo, index) => renderDesktopRow(rowInfo, index, flattenedRows.length))
+                )
+              )}
             </tbody>
           </table>
           {loading && page === 1 ? (
@@ -1808,6 +2007,88 @@ const DataTable = <T extends Record<string, any>>({
         }
         .premium-table tbody tr:nth-child(even) td {
           background-color: var(--surface-ground);
+        }
+        .premium-table.data-table-grouped tbody tr:nth-child(even) td {
+          background-color: transparent;
+        }
+        .premium-table.data-table-grouped tbody tr.data-table-grouped-child-row td {
+          background-color: var(--surface-card);
+        }
+        .premium-table.data-table-grouped tbody tr.data-table-grouped-child-row:hover td {
+          background-color: var(--hover-bg) !important;
+        }
+        .premium-table tbody tr.data-table-group-row {
+          cursor: pointer;
+          user-select: none;
+          -webkit-user-select: none;
+        }
+        .premium-table tbody tr.data-table-group-row td.data-table-group-cell {
+          background-color: var(--surface-secondary) !important;
+          border-top: 1px solid var(--border-color);
+          border-bottom: 1px solid var(--border-color);
+          box-shadow: inset 3px 0 0 var(--accent-primary);
+          padding: 10px 14px;
+          vertical-align: middle;
+          transition: background-color 0.15s ease;
+        }
+        .premium-table tbody tr.data-table-group-row:hover td.data-table-group-cell {
+          background-color: var(--hover-bg) !important;
+        }
+        .data-table-group-header-inner {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          width: 100%;
+          min-width: 0;
+        }
+        .data-table-group-chevron {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          border-radius: 6px;
+          border: 1px solid var(--border-color);
+          background: var(--surface-card);
+          color: var(--text-secondary);
+          cursor: pointer;
+          flex-shrink: 0;
+          padding: 0;
+          transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        .data-table-group-chevron:hover {
+          background: var(--accent-light);
+          border-color: var(--accent-primary);
+          color: var(--accent-primary);
+        }
+        .data-table-group-content {
+          flex: 1;
+          min-width: 0;
+          display: flex;
+          align-items: center;
+        }
+        .data-table-mobile-group {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+        .data-table-mobile-group-header {
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+          padding: 10px 12px;
+          border-radius: 12px;
+          border: 1px solid var(--border-color);
+          border-left: 3px solid var(--accent-primary);
+          background: var(--surface-secondary);
+          cursor: pointer;
+          user-select: none;
+        }
+        .data-table-mobile-group-items {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          padding-left: 8px;
         }
         .table-action-cell-container {
           display: flex;
