@@ -49,7 +49,8 @@ export {
   type DashboardActivityEvent
 } from './components/dashboard';
 export { default as BaseProgressBar, type BaseProgressBarProps } from './components/base/progress/BaseProgressBar';
-export { BaseSwitch, type BaseSwitchProps } from './components/base/switch';
+export { BaseSwitch, type BaseSwitchProps, BaseSwitchRow, type BaseSwitchRowProps } from './components/base/switch';
+export { BaseCheckbox, type BaseCheckboxProps } from './components/base/checkbox';
 export { BaseTreeView, type BaseTreeViewProps, type TreeItem } from './components/base/treeview/BaseTreeView';
 export { default as BaseTreeTableView, type BaseTreeTableViewProps, type BaseTreeTableItem } from './components/base/treeview/BaseTreeTableView';
 export {
