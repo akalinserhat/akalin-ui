@@ -1293,7 +1293,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       // Tek sonuç varsa (ör. ilçede yalnızca "Merkez" varsa) kendiliğinden seç
       if (!isBolgeMode && !normalizedQuery && mapped.length === 1) {
         const autoKey = `hizli:${resolvedIlceId}`;
-        if (!autoSelectedKeysRef.current.has(autoKey)) {
+        if (autoMode || !autoSelectedKeysRef.current.has(autoKey)) {
           autoSelectedKeysRef.current.add(autoKey);
           applySelection(mapped[0], { keepOpen: !autoMode, focusInput: !autoMode });
           return;
@@ -1387,6 +1387,7 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     if (value?.trim() || resolvedMahalleId || resolvedCaddeId) return;
     const autoKey = `hizli:${resolvedIlceId}`;
     if (autoSelectedKeysRef.current.has(autoKey)) return;
+    autoSelectedKeysRef.current.add(autoKey);
     fetchSuggestions('', true);
   }, [isBolgeMode, resolvedIlceId, value, resolvedMahalleId, resolvedCaddeId, disabled, readOnly, fetchSuggestions]);
 
