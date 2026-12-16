@@ -120,6 +120,8 @@ export interface BaseListPageProps<T = any> {
     ) => React.ReactNode;
     /** Gruplar varsayılan olarak açık mı gelsin? (Varsayılan: true) */
     defaultGroupsExpanded?: boolean;
+    /** Tablo sütunlarını sayfa/kapsayıcı genişliğine sığdırmaya zorlar (table-layout: fixed) */
+    fitColumns?: boolean;
 }
 
 const normalizeListResponse = <T,>(res: any): { data: T[]; totalCount?: number } => {
@@ -222,6 +224,7 @@ const BaseListPage = <T extends any = any>({
     groupSortCompare,
     renderGroupHeader,
     defaultGroupsExpanded = true,
+    fitColumns = false,
 }: BaseListPageProps<T>) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -1332,6 +1335,7 @@ const BaseListPage = <T extends any = any>({
                         groupSortCompare={groupSortCompare}
                         renderGroupHeader={renderGroupHeader}
                         defaultGroupsExpanded={defaultGroupsExpanded}
+                        fitColumns={fitColumns}
                     />
                 )}
             </div>

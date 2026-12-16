@@ -94,6 +94,8 @@ export interface DataTableProps<T> {
   minHeight?: number | string;
   /** Tablo kapsayıcısı için maksimum yükseklik (ör. 500 veya '500px'); aşıldığında tablo içinde scroll oluşur */
   maxHeight?: number | string;
+  /** Tablo sütunlarını sayfa/kapsayıcı genişliğine sığdırmaya zorlar (table-layout: fixed) */
+  fitColumns?: boolean;
 }
 
 const extractItemsAndTotal = <T,>(res: any): { items: T[]; totalCount?: number } => {
@@ -124,6 +126,7 @@ const DataTable = <T extends Record<string, any>>({
   enableColumnManagement = false,
   enableColumnResize = true,
   preferenceKey,
+  fitColumns = false,
   persistPreferences = true,
   totalCount: propTotalCount,
   stickyActionColumn = false,
@@ -1692,13 +1695,14 @@ const DataTable = <T extends Record<string, any>>({
           style={{ display: 'flex', flexDirection: 'column', overflow: 'auto', width: '100%', flex: 1, minHeight: 0, borderRadius: 'inherit' }}
         >
           <table 
-            className={`premium-table${groupedSections ? ' data-table-grouped' : ''}`} 
+            className={`premium-table${groupedSections ? ' data-table-grouped' : ''}${fitColumns ? ' data-table-fit-columns' : ''}`} 
             style={{ 
               width: '100%', 
               borderCollapse: 'separate', 
               borderSpacing: 0, 
               textAlign: 'left', 
-              minWidth: tableMinWidth
+              minWidth: fitColumns ? 0 : tableMinWidth,
+              ...(fitColumns ? { tableLayout: 'fixed' as const } : {}),
             }}
           >
             <thead style={{ position: 'sticky', top: 0, zIndex: 10, background: 'var(--surface-secondary)', backdropFilter: 'blur(8px)' }}>
@@ -1996,6 +2000,15 @@ const DataTable = <T extends Record<string, any>>({
           border: 1px solid var(--border-color);
           border-radius: var(--md3-shape-large, 12px);
           box-shadow: var(--md3-elevation-1);
+        }
+        .premium-table.data-table-fit-columns {
+          table-layout: fixed;
+          width: 100%;
+        }
+        .premium-table.data-table-fit-columns thead th,
+        .premium-table.data-table-fit-columns tbody td {
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
         .premium-table tbody td {
           border-bottom: 1px solid var(--border-color);
