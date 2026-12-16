@@ -1502,7 +1502,7 @@ const DataTable = <T extends Record<string, any>>({
           const isActionCol = col.id === 'actions' || col.id === 'action' || col.accessor === 'actions' || col.id === 'islemler' || col.id === 'islem' || col.accessor === 'islemler' || col.accessor === 'islem';
           const isTreeCol = enableTreeView && (colId === effectiveTreeColId);
           const shouldStick = stickyActionColumn && isActionCol;
-          const resizedWidth = enableColumnResize ? columnWidths[colId] : undefined;
+          const resizedWidth = enableColumnResize && !fitColumns ? columnWidths[colId] : undefined;
           const cellValue = col.render
             ? col.render(item, index, mergedTableActions)
             : col.type === 'currency'
@@ -1527,9 +1527,9 @@ const DataTable = <T extends Record<string, any>>({
                 zIndex: shouldStick ? 2 : undefined,
                 ...col.cellStyle,
                 width: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.width || col.width),
-                minWidth: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.minWidth || col.minWidth || (col.width && typeof col.width === 'string' && !col.width.includes('%') ? col.width : undefined) || (isActionCol ? '60px' : undefined)),
-                maxWidth: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.maxWidth || col.maxWidth),
-                ...(resizedWidth !== undefined ? { overflow: 'hidden', textOverflow: 'ellipsis' } : {})
+                minWidth: fitColumns ? (isActionCol ? '52px' : 0) : (resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.minWidth || col.minWidth || (col.width && typeof col.width === 'string' && !col.width.includes('%') ? col.width : undefined) || (isActionCol ? '60px' : undefined))),
+                maxWidth: fitColumns ? (isActionCol ? (col.maxWidth || '72px') : undefined) : (resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.maxWidth || col.maxWidth)),
+                ...(resizedWidth !== undefined || fitColumns ? { overflow: 'hidden', textOverflow: 'ellipsis' } : {})
               }}
             >
               {isTreeCol ? (
@@ -1692,7 +1692,7 @@ const DataTable = <T extends Record<string, any>>({
               }
             }
           }}
-          style={{ display: 'flex', flexDirection: 'column', overflow: 'auto', width: '100%', flex: 1, minHeight: 0, borderRadius: 'inherit' }}
+          style={{ display: 'flex', flexDirection: 'column', overflowX: fitColumns ? 'hidden' : 'auto', overflowY: 'auto', width: '100%', flex: 1, minHeight: 0, borderRadius: 'inherit' }}
         >
           <table 
             className={`premium-table${groupedSections ? ' data-table-grouped' : ''}${fitColumns ? ' data-table-fit-columns' : ''}`} 
@@ -1725,8 +1725,8 @@ const DataTable = <T extends Record<string, any>>({
                 {activeColumns.map(({ col, id }, idx) => {
                   const isActionCol = col.id === 'actions' || col.id === 'action' || col.accessor === 'actions' || col.id === 'islemler' || col.id === 'islem' || col.accessor === 'islemler' || col.accessor === 'islem';
                   const shouldStick = stickyActionColumn && isActionCol;
-                  const resizedWidth = enableColumnResize ? columnWidths[id] : undefined;
-                  const canResize = enableColumnResize && !isActionCol && col.resizable !== false;
+                  const resizedWidth = enableColumnResize && !fitColumns ? columnWidths[id] : undefined;
+                  const canResize = enableColumnResize && !fitColumns && !isActionCol && col.resizable !== false;
                   const nextColEntry = activeColumns[idx + 1];
                   const isNextActionCol = nextColEntry
                     ? (nextColEntry.col.id === 'actions' || nextColEntry.col.id === 'action' || nextColEntry.col.accessor === 'actions' || nextColEntry.col.id === 'islemler' || nextColEntry.col.id === 'islem' || nextColEntry.col.accessor === 'islemler' || nextColEntry.col.accessor === 'islem')
@@ -1783,9 +1783,9 @@ const DataTable = <T extends Record<string, any>>({
                         borderBottom: '1px solid var(--border-color)',
                         ...col.style,
                         width: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.width || col.width),
-                        minWidth: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.minWidth || col.minWidth || (col.width && typeof col.width === 'string' && !col.width.includes('%') ? col.width : undefined) || (isActionCol ? '60px' : undefined)),
-                        maxWidth: resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.maxWidth || col.maxWidth),
-                        ...(resizedWidth !== undefined ? { overflow: 'hidden', textOverflow: 'ellipsis' } : {})
+                        minWidth: fitColumns ? (isActionCol ? '52px' : 0) : (resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.minWidth || col.minWidth || (col.width && typeof col.width === 'string' && !col.width.includes('%') ? col.width : undefined) || (isActionCol ? '60px' : undefined))),
+                        maxWidth: fitColumns ? (isActionCol ? (col.maxWidth || '72px') : undefined) : (resizedWidth !== undefined ? `${resizedWidth}px` : (col.style?.maxWidth || col.maxWidth)),
+                        ...(resizedWidth !== undefined || fitColumns ? { overflow: 'hidden', textOverflow: 'ellipsis' } : {})
                       }}
                       className={col.sortable ? 'sortable-header' : ''}
                     >
