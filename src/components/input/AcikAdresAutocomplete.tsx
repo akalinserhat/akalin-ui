@@ -243,8 +243,17 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
       document.activeElement !== textareaRef.current
     ) {
       setInternalMode('view');
+    } else if (
+      !displayMode &&
+      !readOnly &&
+      adresModu !== 'bolge' &&
+      Boolean(prevId) &&
+      !adresIcKapiId &&
+      !value
+    ) {
+      setInternalMode('edit');
     }
-  }, [adresIcKapiId, displayMode, readOnly, adresModu]);
+  }, [adresIcKapiId, value, displayMode, readOnly, adresModu]);
   const [editingChipLevel, setEditingChipLevel] = useState<AcikAdresSuggestionItem['seviye'] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [currentBolgeFullItems, setCurrentBolgeFullItems] = useState<AcikAdresSuggestionItem[]>([]);
