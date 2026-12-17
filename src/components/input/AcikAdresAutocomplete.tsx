@@ -229,6 +229,22 @@ const AcikAdresAutocomplete: React.FC<AcikAdresAutocompleteProps> = ({
     }
     return Boolean(adresIcKapiId) ? 'view' : 'edit';
   });
+  const prevAdresIcKapiIdRef = useRef<number | string | null | undefined>(adresIcKapiId);
+
+  useEffect(() => {
+    const prevId = prevAdresIcKapiIdRef.current;
+    prevAdresIcKapiIdRef.current = adresIcKapiId;
+    if (
+      !displayMode &&
+      !readOnly &&
+      adresModu !== 'bolge' &&
+      !prevId &&
+      Boolean(adresIcKapiId) &&
+      document.activeElement !== textareaRef.current
+    ) {
+      setInternalMode('view');
+    }
+  }, [adresIcKapiId, displayMode, readOnly, adresModu]);
   const [editingChipLevel, setEditingChipLevel] = useState<AcikAdresSuggestionItem['seviye'] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [currentBolgeFullItems, setCurrentBolgeFullItems] = useState<AcikAdresSuggestionItem[]>([]);
