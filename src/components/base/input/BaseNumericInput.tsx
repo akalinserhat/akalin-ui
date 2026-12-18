@@ -4,7 +4,7 @@
  * Türkçe sayı formatlaması (tr-TR), negatif sayı kontrolü ve dinamik ondalık ölçek desteği sunar.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import BaseInput from './BaseInput';
 
@@ -41,6 +41,7 @@ const BaseNumericInput = ({
 }: BaseNumericInputProps) => {
     const [displayValue, setDisplayValue] = useState('');
     const [isFocused, setIsFocused] = useState(false);
+    const justFocusedRef = useRef(false);
 
     // Dışarıdan gelen ondalıklı değeri formatlı TR stringine çevir (örn: 1250.5 -> 1.250,50)
     const formatValueForDisplay = (val: any) => {
@@ -112,6 +113,8 @@ const BaseNumericInput = ({
     }, [value, isFocused, decimalScale, suffix]);
 
     const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+        const inputEl = e.currentTarget;
+        justFocusedRef.current = true;
         setIsFocused(true);
         // Odaklanınca suffix'i (örn: " KG") gizleyelim ki rahat yazsın
         if (value !== null && value !== undefined && !isNaN(value)) {
@@ -124,12 +127,23 @@ const BaseNumericInput = ({
             setDisplayValue('');
         }
         
-        setTimeout(() => {
-            e.target.select();
-        }, 10);
+        requestAnimationFrame(() => {
+            if (document.activeElement === inputEl) {
+                inputEl.select();
+            }
+        });
+    };
+
+    const handleMouseUp = (e: React.MouseEvent<HTMLInputElement>) => {
+        if (justFocusedRef.current) {
+            justFocusedRef.current = false;
+            e.preventDefault();
+            e.currentTarget.select();
+        }
     };
 
     const handleBlur = () => {
+        justFocusedRef.current = false;
         setIsFocused(false);
         const parsedValue = parseFormattedValue(displayValue);
         setDisplayValue(formatValueForDisplay(parsedValue));
@@ -185,6 +199,7 @@ const BaseNumericInput = ({
             value={displayValue}
             onChange={handleChange}
             onFocus={handleFocus}
+            onMouseUp={handleMouseUp}
             onBlur={handleBlur}
             placeholder={placeholder}
             onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
